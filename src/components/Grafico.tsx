@@ -7,7 +7,7 @@
 //  · El arrastre con el botón izquierdo y la rueda van explícitos, con inercia.
 //  · Las pausas del mercado se dibujan como huecos reales (whitespace) en los saltos del dato.
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import {
   CandlestickSeries,
   ColorType,
@@ -45,6 +45,8 @@ const PALETAS = {
     sube: '#26a69a',
     baja: '#ef5350',
     precio: 'rgba(180, 200, 225, 0.5)',
+    volumenSube: 'rgba(38, 166, 154, 0.72)',
+    volumenBaja: 'rgba(239, 83, 80, 0.72)',
   },
   claro: {
     fondo: '#ffffff',
@@ -56,6 +58,8 @@ const PALETAS = {
     sube: '#089981',
     baja: '#f23645',
     precio: 'rgba(80, 100, 130, 0.6)',
+    volumenSube: 'rgba(8, 153, 129, 0.68)',
+    volumenBaja: 'rgba(242, 54, 69, 0.68)',
   },
 } as const
 
@@ -104,6 +108,21 @@ export function Grafico({ velas, viva, tema, temporalidad, encuadre }: GraficoPr
   /** Cuando el usuario mueve la escala a mano, la automática se apaga (como en TradingView). */
   const escalaManual = useRef(false)
   const arrastre = useRef<{ x: number; y: number } | null>(null)
+  /** Las velas pintadas: el volumen las necesita para volver a pintarse al cambiar de tema. */
+  const velasActuales = useRef<Vela[]>([])
+
+  /** El volumen, con el color del tema actual. Se repinta cuando cambia el tema. */
+  const pintarVolumen = useCallback((paleta: (typeof PALETAS)['oscuro'] | (typeof PALETAS)['claro']) => {
+    const volumen$ = serieVolumen.current
+    if (!volumen$) return
+    volumen$.setData(
+      velasActuales.current.map((vela) => ({
+        time: vela.time as UTCTimestamp,
+        value: vela.volume ?? 0,
+        color: vela.close >= vela.open ? paleta.volumenSube : paleta.volumenBaja,
+      })),
+    )
+  }, [])
 
   // 1) Crear el gráfico una sola vez.
   useEffect(() => {
@@ -219,21 +238,16 @@ export function Grafico({ velas, viva, tema, temporalidad, encuadre }: GraficoPr
     // Las pausas del mercado van siempre: son huecos reales del dato, no un adorno.
     const datos = conPausas(velas, temporalidad)
 
+    velasActuales.current = velas
     velas$.setData(datos as CandlestickData<UTCTimestamp>[])
-    volumen$.setData(
-      velas.map((vela) => ({
-        time: vela.time as UTCTimestamp,
-        value: vela.volume ?? 0,
-        color: vela.close >= vela.open ? 'rgba(38, 166, 154, 0.35)' : 'rgba(239, 83, 80, 0.35)',
-      })),
-    )
+    pintarVolumen(PALETAS[temaActual.current])
     ultimaPintada.current = velas.length ? velas[velas.length - 1].time : null
     // Al cambiar de temporalidad o símbolo: vista legible pegada al presente (no todo de golpe,
     // que era lo que lo ponía lento) y escala de precios automática otra vez.
     escalaManual.current = false
     grafico.priceScale('right').applyOptions({ autoScale: true })
     grafico.timeScale().scrollToRealTime()
-  }, [encuadre, velas, temporalidad])
+  }, [encuadre, pintarVolumen, velas, temporalidad])
 
   // 3) La vela en vivo: update() NO mueve la vista. El gráfico se queda donde lo dejaste.
   useEffect(() => {
@@ -277,7 +291,8 @@ export function Grafico({ velas, viva, tema, temporalidad, encuadre }: GraficoPr
       wickDownColor: paleta.baja,
       priceLineColor: paleta.precio,
     })
-  }, [tema])
+    pintarVolumen(paleta)
+  }, [tema, pintarVolumen])
 
   // 5) Mover la escala con el mouse, como en TradingView.
   //    Con autoScale encendida el arrastre VERTICAL no queda: la escala se reencuadra sola y por eso
