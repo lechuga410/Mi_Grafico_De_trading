@@ -94,6 +94,8 @@ def main() -> int:
             resumen[tf] = len(serie)
             print(f"{tf}: {len(serie)} velas -> {archivo.name} ({archivo.stat().st_size / 1024:.0f} KB)")
 
+        # Horario de sesiones: el paquete de Python NO lo expone (no existe symbol_info_session_*).
+        # Las pausas reales se derivan de los propios huecos de las velas, en el gráfico.
         (destino / "resumen.json").write_text(
             json.dumps(
                 {

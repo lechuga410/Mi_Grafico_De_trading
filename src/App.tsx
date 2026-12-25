@@ -1,16 +1,18 @@
-// Gráfico de trading: velas de tu MetaTrader 5, temporalidades y seguimiento en vivo.
+// Gráfico de trading: velas de tu MetaTrader 5, temporalidades, tema y pausas del mercado.
 
 import { useEffect, useMemo, useState } from 'react'
-import { Grafico } from './components/Grafico'
+import { Grafico, type Tema } from './components/Grafico'
 import {
   TEMPORALIDADES,
-  aplicarVela,
   cargarResumen,
   cargarVelas,
+  duracionLarga,
   formatearPrecio,
+  horaServidor,
   leerLatido,
   limpiarSimbolo,
   nombreVisible,
+  resumenPausas,
   type Latido,
   type ResumenExport,
   type Temporalidad,
@@ -18,18 +20,31 @@ import {
 } from './lib/velas'
 
 const INTERVALO_VIVO = 2000
+const CLAVE_TEMA = 'grafico-tema'
+const CLAVE_PAUSAS = 'grafico-pausas'
 
 export default function App() {
   const [resumen, setResumen] = useState<ResumenExport | null>(null)
   const [simbolo, setSimbolo] = useState('')
   const [temporalidad, setTemporalidad] = useState<Temporalidad>('15m')
   const [velas, setVelas] = useState<Vela[]>([])
+  const [viva, setViva] = useState<Vela | null>(null)
   const [latido, setLatido] = useState<Latido | null>(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [enVivo, setEnVivo] = useState(true)
+  const [tema, setTema] = useState<Tema>(() => (localStorage.getItem(CLAVE_TEMA) === 'claro' ? 'claro' : 'oscuro'))
+  const [pausas, setPausas] = useState(() => localStorage.getItem(CLAVE_PAUSAS) !== 'no')
 
-  // 1) Saber qué símbolo exportó el script.
+  useEffect(() => {
+    localStorage.setItem(CLAVE_TEMA, tema)
+  }, [tema])
+
+  useEffect(() => {
+    localStorage.setItem(CLAVE_PAUSAS, pausas ? 'si' : 'no')
+  }, [pausas])
+
+  // 1) Qué símbolo exportó el script.
   useEffect(() => {
     let vivo = true
     cargarResumen().then((datos) => {
@@ -43,7 +58,7 @@ export default function App() {
     }
   }, [])
 
-  // 2) Cargar el histórico de la temporalidad elegida. Una carga vieja no puede pisar a la nueva.
+  // 2) Histórico de la temporalidad elegida. Una carga vieja no puede pisar a la nueva.
   useEffect(() => {
     if (!simbolo) return
     let vigente = true
@@ -67,7 +82,7 @@ export default function App() {
     }
   }, [simbolo, temporalidad])
 
-  // 3) Seguimiento en vivo: el script deja la última vela en /data/vivo.json y aquí se pega.
+  // 3) La vela en vivo se guarda aparte: el gráfico la pega con update() y NO mueve la vista.
   useEffect(() => {
     if (!enVivo) return
     let activo = true
@@ -81,9 +96,7 @@ export default function App() {
       }
       setLatido(dato)
       const ultima = dato.ultimas?.[temporalidad]
-      if (ultima) {
-        setVelas((actuales) => (actuales.length ? aplicarVela(actuales, ultima) : actuales))
-      }
+      if (ultima) setViva(ultima)
     }
 
     void tick()
@@ -95,19 +108,21 @@ export default function App() {
   }, [enVivo, temporalidad])
 
   const precio = useMemo(() => {
-    const ultima = velas[velas.length - 1]
-    if (!ultima) return null
-    const anterior = velas[velas.length - 2]
-    const cambio = anterior ? ultima.close - anterior.close : 0
-    const porcentaje = anterior && anterior.close ? (cambio / anterior.close) * 100 : 0
-    return { valor: ultima.close, cambio, porcentaje, sube: cambio >= 0 }
-  }, [velas])
+    const referencia = viva ?? velas[velas.length - 1]
+    const anterior = velas[velas.length - 2] ?? velas[velas.length - 1]
+    if (!referencia) return null
+    const cambio = anterior ? referencia.close - anterior.close : 0
+    const porcentaje = anterior?.close ? (cambio / anterior.close) * 100 : 0
+    return { valor: referencia.close, cambio, porcentaje, sube: cambio >= 0 }
+  }, [velas, viva])
 
   const titulo = nombreVisible(simbolo)
   const vivoAhora = Boolean(latido?.ultimas?.[temporalidad])
+  // Pausas medidas de los propios datos: cada hueco es un cierre del mercado.
+  const medidas = useMemo(() => resumenPausas(velas, temporalidad), [velas, temporalidad])
 
   return (
-    <div className="app">
+    <div className="app" data-tema={tema}>
       <header className="barra">
         <div className="barra-marca">
           <span className="punto" data-vivo={vivoAhora} />
@@ -141,8 +156,28 @@ export default function App() {
               {tf.etiqueta}
             </button>
           ))}
+
           <button type="button" className={enVivo ? 'tf is-vivo' : 'tf'} onClick={() => setEnVivo((valor) => !valor)}>
             {enVivo ? 'en vivo' : 'pausado'}
+          </button>
+
+          <button
+            type="button"
+            className={pausas ? 'tf is-activa' : 'tf'}
+            title="Marcar los huecos en que el mercado estuvo cerrado"
+            onClick={() => setPausas((valor) => !valor)}
+          >
+            pausas
+          </button>
+
+          <button
+            type="button"
+            className="tf tf-icono"
+            title={tema === 'oscuro' ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}
+            aria-label={tema === 'oscuro' ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}
+            onClick={() => setTema((valor) => (valor === 'oscuro' ? 'claro' : 'oscuro'))}
+          >
+            {tema === 'oscuro' ? '☀' : '☾'}
           </button>
         </div>
       </header>
@@ -151,7 +186,14 @@ export default function App() {
         {cargando && <p className="aviso">Cargando velas…</p>}
         {!cargando && error && !velas.length && <p className="aviso is-error">{error}</p>}
         {!cargando && velas.length > 0 && (
-          <Grafico velas={velas} simbolo={simbolo} marca={temporalidad === 'D' || temporalidad === 'S' || temporalidad === 'M' ? '' : temporalidad} />
+          <Grafico
+            velas={velas}
+            viva={viva}
+            tema={tema}
+            temporalidad={temporalidad}
+            pausas={pausas}
+            encuadre={`${simbolo}-${temporalidad}`}
+          />
         )}
       </main>
 
@@ -159,6 +201,20 @@ export default function App() {
         <span>
           {velas.length.toLocaleString('es-CO')} velas de {temporalidad}
           {latido ? ` · última lectura ${new Date(latido.generado).toLocaleTimeString('es-CO')}` : ' · sin lectura en vivo'}
+          {medidas.huecos > 0 && (
+            <>
+              {' · '}
+              <strong>{medidas.huecos}</strong> pausas del mercado: la típica {duracionLarga(medidas.tipica)}, la mayor{' '}
+              {duracionLarga(medidas.mayor)}
+              {medidas.ejemplo && (
+                <>
+                  {' '}
+                  ({horaServidor(medidas.ejemplo.cierra)} → {horaServidor(medidas.ejemplo.abre)})
+                </>
+              )}
+              {' · hora del servidor'}
+            </>
+          )}
         </span>
         <span>
           Datos de tu MetaTrader 5 · Gráfico con Lightweight Charts de{' '}

@@ -32,6 +32,75 @@ export interface ResumenExport {
   velas: Record<string, number>
 }
 
+const SEGUNDOS: Record<Temporalidad, number> = {
+  '1m': 60,
+  '5m': 300,
+  '15m': 900,
+  '1h': 3600,
+  '2h': 7200,
+  '4h': 14400,
+  D: 86400,
+  S: 604800,
+  M: 2592000,
+}
+
+/** Segundos que dura una vela de esa temporalidad. */
+export function segundosDe(temporalidad: Temporalidad): number {
+  return SEGUNDOS[temporalidad] ?? 900
+}
+
+export interface ResumenPausas {
+  /** Cuántos huecos hay (cada uno es un cierre del mercado). */
+  huecos: number
+  /** Duración típica, en segundos (el cierre diario). */
+  tipica: number
+  /** El hueco más largo (fin de semana o festivo), en segundos. */
+  mayor: number
+  /** El hueco más largo con sus horas de cierre y reapertura. */
+  ejemplo: { cierra: number; abre: number } | null
+}
+
+/**
+ * Las pausas del mercado se miden de los propios datos: si entre dos velas hay un salto mayor
+ * que dos intervalos, ahí el mercado estuvo cerrado. Es la única fuente fiable que da el
+ * terminal (el paquete de Python no expone el horario de sesiones).
+ */
+export function resumenPausas(velas: Vela[], temporalidad: Temporalidad): ResumenPausas {
+  const paso = segundosDe(temporalidad)
+  const saltos: { salto: number; cierra: number; abre: number }[] = []
+
+  for (let indice = 1; indice < velas.length; indice++) {
+    const salto = velas[indice].time - velas[indice - 1].time
+    if (salto > paso * 2) {
+      saltos.push({ salto, cierra: velas[indice - 1].time + paso, abre: velas[indice].time })
+    }
+  }
+  if (!saltos.length) return { huecos: 0, tipica: 0, mayor: 0, ejemplo: null }
+
+  const ordenados = [...saltos].sort((a, b) => a.salto - b.salto)
+  const tipica = ordenados[Math.floor(ordenados.length / 2)].salto
+  const peor = ordenados[ordenados.length - 1]
+  return { huecos: saltos.length, tipica, mayor: peor.salto, ejemplo: { cierra: peor.cierra, abre: peor.abre } }
+}
+
+/** Hora del servidor del bróker: MT5 entrega la hora del servidor, así que se muestra tal cual (UTC). */
+export function horaServidor(timestamp: number): string {
+  const fecha = new Date(timestamp * 1000)
+  const dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
+  const dos = (valor: number) => String(valor).padStart(2, '0')
+  return `${dias[fecha.getUTCDay()]} ${dos(fecha.getUTCHours())}:${dos(fecha.getUTCMinutes())}`
+}
+
+/** Duración legible: "1,2 h" o "2 d 1 h". */
+export function duracionLarga(segundos: number): string {
+  if (!segundos) return '—'
+  if (segundos < 3600) return `${Math.round(segundos / 60)} min`
+  if (segundos < 86400) return `${(segundos / 3600).toLocaleString('es-CO', { maximumFractionDigits: 1 })} h`
+  const dias = Math.floor(segundos / 86400)
+  const horas = Math.round((segundos % 86400) / 3600)
+  return horas ? `${dias} d ${horas} h` : `${dias} d`
+}
+
 /** Mismo criterio que usa scripts/exportar-velas.py para nombrar los archivos. */
 export function limpiarSimbolo(simbolo: string): string {
   return simbolo.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'simbolo'

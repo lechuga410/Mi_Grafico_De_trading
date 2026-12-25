@@ -1,5 +1,11 @@
 // El gráfico: velas sobre Lightweight Charts v5 (el motor del propio TradingView).
-// Renderiza en canvas: crosshair, zoom, paneo y escalas vienen de la librería.
+//
+// Claves del comportamiento:
+//  · El histórico se pinta con setData SOLO cuando cambia la temporalidad o el símbolo.
+//  · La vela en vivo entra con update(), que NO toca la vista: por eso el gráfico ya no
+//    te devuelve al presente mientras lo mueves.
+//  · El arrastre con el botón izquierdo y la rueda van explícitos, con inercia.
+//  · Las pausas del mercado se dibujan como huecos reales (whitespace) en los saltos del dato.
 
 import { useEffect, useRef } from 'react'
 import {
@@ -8,127 +14,200 @@ import {
   CrosshairMode,
   HistogramSeries,
   createChart,
-  createTextWatermark,
+  type CandlestickData,
   type IChartApi,
   type ISeriesApi,
   type UTCTimestamp,
+  type WhitespaceData,
 } from 'lightweight-charts'
-import { nombreVisible, type Vela } from '../lib/velas'
+import { segundosDe, type Temporalidad, type Vela } from '../lib/velas'
+
+export type Tema = 'oscuro' | 'claro'
 
 interface GraficoProps {
   velas: Vela[]
-  simbolo: string
-  /** Texto pequeño en el centro del gráfico. */
-  marca: string
+  /** Vela que se está formando: se pega con update(), sin mover la vista. */
+  viva?: Vela | null
+  tema: Tema
+  temporalidad: Temporalidad
+  pausas: boolean
+  /** Cambia cuando hay que reencuadrar (símbolo o temporalidad nuevos). */
+  encuadre: string
 }
 
-const COLOR_SUBE = '#26a69a'
-const COLOR_BAJA = '#ef5350'
+const PALETAS = {
+  oscuro: {
+    fondo: '#0b1017',
+    texto: '#c9d4e3',
+    rejilla: 'rgba(120, 140, 170, 0.08)',
+    borde: '#1e2836',
+    cruce: 'rgba(180, 200, 225, 0.45)',
+    etiqueta: '#2a3646',
+    sube: '#26a69a',
+    baja: '#ef5350',
+    precio: 'rgba(180, 200, 225, 0.5)',
+  },
+  claro: {
+    fondo: '#ffffff',
+    texto: '#17263d',
+    rejilla: 'rgba(30, 55, 90, 0.07)',
+    borde: '#e3e9ef',
+    cruce: 'rgba(80, 100, 130, 0.55)',
+    etiqueta: '#5a6b82',
+    sube: '#089981',
+    baja: '#f23645',
+    precio: 'rgba(80, 100, 130, 0.6)',
+  },
+} as const
 
-export function Grafico({ velas, simbolo, marca }: GraficoProps) {
+/**
+ * Mete huecos donde el mercado estuvo cerrado: en un salto del dato se insertan puntos sin
+ * precio (whitespace), así la pausa se ve como un espacio vacío y no como un salto pegado.
+ */
+export function conPausas(velas: Vela[], temporalidad: Temporalidad): (CandlestickData<UTCTimestamp> | WhitespaceData<UTCTimestamp>)[] {
+  const paso = segundosDe(temporalidad)
+  const salida: (CandlestickData<UTCTimestamp> | WhitespaceData<UTCTimestamp>)[] = []
+
+  velas.forEach((vela, indice) => {
+    const anterior = velas[indice - 1]
+    if (anterior && paso > 0) {
+      const salto = vela.time - anterior.time
+      if (salto > paso * 2) {
+        const huecos = Math.min(Math.max(Math.round(salto / paso / 20), 1), 8)
+        for (let hueco = 1; hueco <= huecos; hueco++) {
+          const t = Math.round(anterior.time + (salto * hueco) / (huecos + 1))
+          const redondeado = Math.round(t / paso) * paso
+          if (redondeado > anterior.time && redondeado < vela.time) {
+            salida.push({ time: redondeado as UTCTimestamp })
+          }
+        }
+      }
+    }
+    salida.push({
+      time: vela.time as UTCTimestamp,
+      open: vela.open,
+      high: vela.high,
+      low: vela.low,
+      close: vela.close,
+    })
+  })
+
+  return salida
+}
+
+export function Grafico({ velas, viva, tema, temporalidad, pausas, encuadre }: GraficoProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const chart = useRef<IChartApi | null>(null)
   const serieVelas = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const serieVolumen = useRef<ISeriesApi<'Histogram'> | null>(null)
-  const marcaAgua = useRef<{ applyOptions: (opciones: unknown) => void } | null>(null)
+  const ultimaPintada = useRef<number | null>(null)
+  const temaActual = useRef<Tema>(tema)
 
-  // Crear el gráfico una sola vez.
+  // 1) Crear el gráfico una sola vez.
   useEffect(() => {
     const nodo = contenedor.current
     if (!nodo) return
+    const paleta = PALETAS[temaActual.current]
 
     const creado = createChart(nodo, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: '#0b1017' },
-        textColor: '#c9d4e3',
+        background: { type: ColorType.Solid, color: paleta.fondo },
+        textColor: paleta.texto,
         fontFamily: 'Inter, Segoe UI, sans-serif',
         attributionLogo: true,
-        panes: { separatorColor: '#1e2836', separatorHoverColor: '#2c3a4d', enableResize: false },
       },
       grid: {
-        vertLines: { color: 'rgba(120, 140, 170, 0.08)' },
-        horzLines: { color: 'rgba(120, 140, 170, 0.08)' },
+        vertLines: { color: paleta.rejilla },
+        horzLines: { color: paleta.rejilla },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: 'rgba(180, 200, 225, 0.45)', width: 1, style: 2, labelBackgroundColor: '#2a3646' },
-        horzLine: { color: 'rgba(180, 200, 225, 0.45)', width: 1, style: 2, labelBackgroundColor: '#2a3646' },
+        vertLine: { color: paleta.cruce, width: 1, style: 2, labelBackgroundColor: paleta.etiqueta },
+        horzLine: { color: paleta.cruce, width: 1, style: 2, labelBackgroundColor: paleta.etiqueta },
       },
       rightPriceScale: {
-        borderColor: '#1e2836',
-        scaleMargins: { top: 0.08, bottom: 0.26 },
+        borderColor: paleta.borde,
+        scaleMargins: { top: 0.08, bottom: 0.24 },
       },
       timeScale: {
-        borderColor: '#1e2836',
+        borderColor: paleta.borde,
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 6,
+        rightOffset: 8,
         barSpacing: 7,
+        minBarSpacing: 0.5,
+        // Arrastrar y escalar, como en TradingView.
+        fixLeftEdge: false,
+        fixRightEdge: false,
+        lockVisibleTimeRangeOnResize: true,
       },
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: true,
+      },
+      handleScale: {
+        axisPressedMouseMove: { time: true, price: true },
+        axisDoubleClickReset: { time: true, price: true },
+        mouseWheel: true,
+        pinch: true,
+      },
+      kineticScroll: { mouse: true, touch: true },
       localization: {
         locale: 'es-CO',
         priceFormatter: (precio: number) => precio.toFixed(2),
       },
     })
 
-    const serieCandles = creado.addSeries(CandlestickSeries, {
-      upColor: COLOR_SUBE,
-      downColor: COLOR_BAJA,
-      borderUpColor: COLOR_SUBE,
-      borderDownColor: COLOR_BAJA,
-      wickUpColor: COLOR_SUBE,
-      wickDownColor: COLOR_BAJA,
+    const velas$ = creado.addSeries(CandlestickSeries, {
+      upColor: paleta.sube,
+      downColor: paleta.baja,
+      borderUpColor: paleta.sube,
+      borderDownColor: paleta.baja,
+      wickUpColor: paleta.sube,
+      wickDownColor: paleta.baja,
       priceLineWidth: 1,
-      priceLineColor: 'rgba(180, 200, 225, 0.5)',
+      priceLineColor: paleta.precio,
     })
 
-    const volumen = creado.addSeries(HistogramSeries, {
+    const volumen$ = creado.addSeries(HistogramSeries, {
       priceFormat: { type: 'volume' },
       priceScaleId: '',
       priceLineVisible: false,
       lastValueVisible: false,
     })
-    volumen.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
+    volumen$.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
 
     chart.current = creado
-    serieVelas.current = serieCandles
-    serieVolumen.current = volumen
-
-    const pane = creado.panes()[0]
-    if (pane) {
-      marcaAgua.current = createTextWatermark(pane, {
-        horzAlign: 'center',
-        vertAlign: 'center',
-        lines: [{ text: nombreVisible(simbolo), color: 'rgba(140, 165, 200, 0.09)', fontSize: 74 }],
-      }) as unknown as { applyOptions: (opciones: unknown) => void }
-    }
+    serieVelas.current = velas$
+    serieVolumen.current = volumen$
 
     return () => {
       creado.remove()
       chart.current = null
       serieVelas.current = null
       serieVolumen.current = null
-      marcaAgua.current = null
     }
   }, [])
 
-  // Cambiar de símbolo o de temporalidad: reemplaza la serie y encuadra.
+  // 2) Histórico: solo al cambiar de temporalidad o de símbolo. Aquí sí se encuadra.
   useEffect(() => {
-    const grafico = chart.current
     const velas$ = serieVelas.current
     const volumen$ = serieVolumen.current
-    if (!grafico || !velas$ || !volumen$) return
+    const grafico = chart.current
+    if (!velas$ || !volumen$ || !grafico) return
 
-    velas$.setData(
-      velas.map((vela) => ({
-        time: vela.time as UTCTimestamp,
-        open: vela.open,
-        high: vela.high,
-        low: vela.low,
-        close: vela.close,
-      })),
-    )
+    const datos = pausas ? conPausas(velas, temporalidad) : velas.map((vela) => ({
+      time: vela.time as UTCTimestamp,
+      open: vela.open,
+      high: vela.high,
+      low: vela.low,
+      close: vela.close,
+    }))
+
+    velas$.setData(datos as CandlestickData<UTCTimestamp>[])
     volumen$.setData(
       velas.map((vela) => ({
         time: vela.time as UTCTimestamp,
@@ -136,17 +215,53 @@ export function Grafico({ velas, simbolo, marca }: GraficoProps) {
         color: vela.close >= vela.open ? 'rgba(38, 166, 154, 0.35)' : 'rgba(239, 83, 80, 0.35)',
       })),
     )
+    ultimaPintada.current = velas.length ? velas[velas.length - 1].time : null
     grafico.timeScale().scrollToRealTime()
-  }, [velas])
+  }, [encuadre, pausas, velas])
 
-  // La marca de agua sigue al símbolo.
+  // 3) La vela en vivo: update() NO mueve la vista. El gráfico se queda donde lo dejaste.
   useEffect(() => {
-    marcaAgua.current?.applyOptions({
-      horzAlign: 'center',
-      vertAlign: 'center',
-      lines: [{ text: `${nombreVisible(simbolo)}${marca ? ` · ${marca}` : ''}`, color: 'rgba(140, 165, 200, 0.09)', fontSize: 74 }],
+    const velas$ = serieVelas.current
+    if (!velas$ || !viva) return
+    velas$.update({
+      time: viva.time as UTCTimestamp,
+      open: viva.open,
+      high: viva.high,
+      low: viva.low,
+      close: viva.close,
     })
-  }, [simbolo, marca])
+    ultimaPintada.current = viva.time
+  }, [viva])
+
+  // 4) Tema claro / oscuro sin recrear el gráfico.
+  useEffect(() => {
+    const grafico = chart.current
+    const velas$ = serieVelas.current
+    if (!grafico || !velas$) return
+    if (temaActual.current === tema) return
+    temaActual.current = tema
+    const paleta = PALETAS[tema]
+
+    grafico.applyOptions({
+      layout: { background: { type: ColorType.Solid, color: paleta.fondo }, textColor: paleta.texto },
+      grid: { vertLines: { color: paleta.rejilla }, horzLines: { color: paleta.rejilla } },
+      crosshair: {
+        vertLine: { color: paleta.cruce, labelBackgroundColor: paleta.etiqueta },
+        horzLine: { color: paleta.cruce, labelBackgroundColor: paleta.etiqueta },
+      },
+      rightPriceScale: { borderColor: paleta.borde },
+      timeScale: { borderColor: paleta.borde },
+    })
+    velas$.applyOptions({
+      upColor: paleta.sube,
+      downColor: paleta.baja,
+      borderUpColor: paleta.sube,
+      borderDownColor: paleta.baja,
+      wickUpColor: paleta.sube,
+      wickDownColor: paleta.baja,
+      priceLineColor: paleta.precio,
+    })
+  }, [tema])
 
   return <div className="grafico" ref={contenedor} />
 }
