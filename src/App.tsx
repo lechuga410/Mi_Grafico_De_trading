@@ -21,7 +21,6 @@ import {
 
 const INTERVALO_VIVO = 2000
 const CLAVE_TEMA = 'grafico-tema'
-const CLAVE_PAUSAS = 'grafico-pausas'
 
 export default function App() {
   const [resumen, setResumen] = useState<ResumenExport | null>(null)
@@ -34,15 +33,10 @@ export default function App() {
   const [error, setError] = useState('')
   const [enVivo, setEnVivo] = useState(true)
   const [tema, setTema] = useState<Tema>(() => (localStorage.getItem(CLAVE_TEMA) === 'claro' ? 'claro' : 'oscuro'))
-  const [pausas, setPausas] = useState(() => localStorage.getItem(CLAVE_PAUSAS) !== 'no')
 
   useEffect(() => {
     localStorage.setItem(CLAVE_TEMA, tema)
   }, [tema])
-
-  useEffect(() => {
-    localStorage.setItem(CLAVE_PAUSAS, pausas ? 'si' : 'no')
-  }, [pausas])
 
   // 1) Qué símbolo exportó el script.
   useEffect(() => {
@@ -163,15 +157,6 @@ export default function App() {
 
           <button
             type="button"
-            className={pausas ? 'tf is-activa' : 'tf'}
-            title="Marcar los huecos en que el mercado estuvo cerrado"
-            onClick={() => setPausas((valor) => !valor)}
-          >
-            pausas
-          </button>
-
-          <button
-            type="button"
             className="tf tf-icono"
             title={tema === 'oscuro' ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}
             aria-label={tema === 'oscuro' ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}
@@ -191,7 +176,6 @@ export default function App() {
             viva={viva}
             tema={tema}
             temporalidad={temporalidad}
-            pausas={pausas}
             encuadre={`${simbolo}-${temporalidad}`}
           />
         )}

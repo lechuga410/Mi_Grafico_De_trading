@@ -30,7 +30,6 @@ interface GraficoProps {
   viva?: Vela | null
   tema: Tema
   temporalidad: Temporalidad
-  pausas: boolean
   /** Cambia cuando hay que reencuadrar (símbolo o temporalidad nuevos). */
   encuadre: string
 }
@@ -95,13 +94,16 @@ export function conPausas(velas: Vela[], temporalidad: Temporalidad): (Candlesti
   return salida
 }
 
-export function Grafico({ velas, viva, tema, temporalidad, pausas, encuadre }: GraficoProps) {
+export function Grafico({ velas, viva, tema, temporalidad, encuadre }: GraficoProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const chart = useRef<IChartApi | null>(null)
   const serieVelas = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const serieVolumen = useRef<ISeriesApi<'Histogram'> | null>(null)
   const ultimaPintada = useRef<number | null>(null)
   const temaActual = useRef<Tema>(tema)
+  /** Cuando el usuario mueve la escala a mano, la automática se apaga (como en TradingView). */
+  const escalaManual = useRef(false)
+  const arrastre = useRef<{ x: number; y: number } | null>(null)
 
   // 1) Crear el gráfico una sola vez.
   useEffect(() => {
@@ -117,9 +119,10 @@ export function Grafico({ velas, viva, tema, temporalidad, pausas, encuadre }: G
         fontFamily: 'Inter, Segoe UI, sans-serif',
         attributionLogo: true,
       },
+      // Fondo limpio: sin cuadrícula.
       grid: {
-        vertLines: { color: paleta.rejilla },
-        horzLines: { color: paleta.rejilla },
+        vertLines: { visible: false },
+        horzLines: { visible: false },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
@@ -136,7 +139,8 @@ export function Grafico({ velas, viva, tema, temporalidad, pausas, encuadre }: G
         secondsVisible: false,
         rightOffset: 8,
         barSpacing: 7,
-        minBarSpacing: 0.5,
+        // Que se pueda alejar de verdad: MT5 deja ver miles de velas de golpe.
+        minBarSpacing: 0.01,
         // Arrastrar y escalar, como en TradingView.
         fixLeftEdge: false,
         fixRightEdge: false,
@@ -199,13 +203,8 @@ export function Grafico({ velas, viva, tema, temporalidad, pausas, encuadre }: G
     const grafico = chart.current
     if (!velas$ || !volumen$ || !grafico) return
 
-    const datos = pausas ? conPausas(velas, temporalidad) : velas.map((vela) => ({
-      time: vela.time as UTCTimestamp,
-      open: vela.open,
-      high: vela.high,
-      low: vela.low,
-      close: vela.close,
-    }))
+    // Las pausas del mercado van siempre: son huecos reales del dato, no un adorno.
+    const datos = conPausas(velas, temporalidad)
 
     velas$.setData(datos as CandlestickData<UTCTimestamp>[])
     volumen$.setData(
@@ -216,8 +215,11 @@ export function Grafico({ velas, viva, tema, temporalidad, pausas, encuadre }: G
       })),
     )
     ultimaPintada.current = velas.length ? velas[velas.length - 1].time : null
-    grafico.timeScale().scrollToRealTime()
-  }, [encuadre, pausas, velas])
+    // Al cambiar de temporalidad o símbolo, la escala vuelve a automática y se encuadra TODO.
+    escalaManual.current = false
+    grafico.priceScale('right').applyOptions({ autoScale: true })
+    grafico.timeScale().fitContent()
+  }, [encuadre, velas, temporalidad])
 
   // 3) La vela en vivo: update() NO mueve la vista. El gráfico se queda donde lo dejaste.
   useEffect(() => {
@@ -244,7 +246,7 @@ export function Grafico({ velas, viva, tema, temporalidad, pausas, encuadre }: G
 
     grafico.applyOptions({
       layout: { background: { type: ColorType.Solid, color: paleta.fondo }, textColor: paleta.texto },
-      grid: { vertLines: { color: paleta.rejilla }, horzLines: { color: paleta.rejilla } },
+      grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       crosshair: {
         vertLine: { color: paleta.cruce, labelBackgroundColor: paleta.etiqueta },
         horzLine: { color: paleta.cruce, labelBackgroundColor: paleta.etiqueta },
@@ -262,6 +264,53 @@ export function Grafico({ velas, viva, tema, temporalidad, pausas, encuadre }: G
       priceLineColor: paleta.precio,
     })
   }, [tema])
+
+  // 5) Mover la escala con el mouse, como en TradingView.
+  //    Con autoScale encendida el arrastre VERTICAL no queda: la escala se reencuadra sola y por eso
+  //    "no deja subir ni bajar". Se apaga en cuanto el gesto es claramente vertical, y vuelve con
+  //    doble clic sobre la escala (o al cambiar de temporalidad, que ya la reengancha arriba).
+  useEffect(() => {
+    const nodo = contenedor.current
+    const grafico = chart.current
+    if (!nodo || !grafico) return
+
+    const apagarAutomatica = () => {
+      if (escalaManual.current) return
+      escalaManual.current = true
+      grafico.priceScale('right').applyOptions({ autoScale: false })
+    }
+
+    const alPresionar = (evento: MouseEvent) => {
+      arrastre.current = { x: evento.clientX, y: evento.clientY }
+    }
+    const alMover = (evento: MouseEvent) => {
+      const inicio = arrastre.current
+      if (!inicio || !(evento.buttons & 1)) return
+      const horizontal = Math.abs(evento.clientX - inicio.x)
+      const vertical = Math.abs(evento.clientY - inicio.y)
+      // Un gesto más vertical que horizontal es el que quiere mover la escala de precios.
+      if (vertical > 4 && vertical > horizontal * 1.15) apagarAutomatica()
+    }
+    const alSoltar = () => {
+      arrastre.current = null
+    }
+    const alDobleClic = () => {
+      // Doble clic = volver a la escala automática (el "Auto" de TradingView).
+      escalaManual.current = false
+      grafico.priceScale('right').applyOptions({ autoScale: true })
+    }
+
+    nodo.addEventListener('mousedown', alPresionar)
+    window.addEventListener('mousemove', alMover)
+    window.addEventListener('mouseup', alSoltar)
+    nodo.addEventListener('dblclick', alDobleClic)
+    return () => {
+      nodo.removeEventListener('mousedown', alPresionar)
+      window.removeEventListener('mousemove', alMover)
+      window.removeEventListener('mouseup', alSoltar)
+      nodo.removeEventListener('dblclick', alDobleClic)
+    }
+  }, [])
 
   return <div className="grafico" ref={contenedor} />
 }
