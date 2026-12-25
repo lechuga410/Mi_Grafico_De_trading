@@ -29,3 +29,6 @@ public/data/
 
 # Estado local del script
 .trading-state.json
+
+# Caché de Python
+__pycache__/
