@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import sys
 import time
@@ -18,6 +19,26 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 SALIDA = RAIZ / "public" / "data"
+
+
+def escribir(ruta: Path, texto: str, intentos: int = 6) -> None:
+    """Escribe aguantando los bloqueos de OneDrive.
+
+    Este proyecto vive dentro de OneDrive, que bloquea el archivo mientras lo sincroniza: el
+    primer intento puede fallar con PermissionError y antes eso mataba el bucle en vivo. Se
+    reintenta con espera creciente, y se escribe a un temporal que luego se reemplaza, para que
+    nadie lea un archivo a medio escribir.
+    """
+    temporal = ruta.with_suffix(ruta.suffix + ".tmp")
+    for intento in range(1, intentos + 1):
+        try:
+            temporal.write_text(texto, encoding="utf-8")
+            os.replace(temporal, ruta)
+            return
+        except PermissionError:
+            if intento == intentos:
+                raise
+            time.sleep(0.25 * intento)
 
 # temporalidad -> constante de MT5. Se piden 90.000 velas: es el MÁXIMO que entrega el terminal
 # (con 100.000 devuelve "sin datos"), así que son "todas las que da MT5" para cada temporalidad.
@@ -91,13 +112,14 @@ def main() -> int:
                 for v in velas
             ]
             archivo = destino / f"{slug}_{tf}.json"
-            archivo.write_text(json.dumps(serie), encoding="utf-8")
+            escribir(archivo, json.dumps(serie))
             resumen[tf] = len(serie)
             print(f"{tf}: {len(serie)} velas -> {archivo.name} ({archivo.stat().st_size / 1024:.0f} KB)")
 
         # Horario de sesiones: el paquete de Python NO lo expone (no existe symbol_info_session_*).
         # Las pausas reales se derivan de los propios huecos de las velas, en el gráfico.
-        (destino / "resumen.json").write_text(
+        escribir(
+            destino / "resumen.json",
             json.dumps(
                 {
                     "symbol": args.simbolo,
@@ -109,7 +131,6 @@ def main() -> int:
                 ensure_ascii=False,
                 indent=2,
             ),
-            encoding="utf-8",
         )
 
         if args.bucle <= 0:
@@ -143,7 +164,7 @@ def main() -> int:
                 "ask": float(tick.ask) if tick else None,
                 "spread": int(round((tick.ask - tick.bid) / punto)) if tick else None,
             }
-            (destino / "vivo.json").write_text(json.dumps(latido), encoding="utf-8")
+            escribir(destino / "vivo.json", json.dumps(latido))
             time.sleep(args.bucle)
     finally:
         mt5.shutdown()
