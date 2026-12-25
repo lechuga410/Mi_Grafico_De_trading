@@ -1,7 +1,9 @@
 // Gráfico de trading: velas de tu MetaTrader 5, temporalidades, tema y pausas del mercado.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Grafico, type Tema } from './components/Grafico'
+import { BarraDibujos } from './components/BarraDibujos'
+import { COLORES, cargarDibujos, guardarDibujos, type Dibujo, type Herramienta } from './lib/dibujos'
 import {
   TEMPORALIDADES,
   cargarResumen,
@@ -33,6 +35,50 @@ export default function App() {
   const [error, setError] = useState('')
   const [enVivo, setEnVivo] = useState(true)
   const [tema, setTema] = useState<Tema>(() => (localStorage.getItem(CLAVE_TEMA) === 'claro' ? 'claro' : 'oscuro'))
+  // ── Dibujos ─────────────────────────────────────────────
+  const [dibujos, setDibujos] = useState<Dibujo[]>([])
+  const [herramienta, setHerramienta] = useState<Herramienta>('ninguna')
+  const [color, setColor] = useState<string>(COLORES[0])
+  const [seleccionado, setSeleccionado] = useState<string | null>(null)
+
+  // Se cargan al saber el símbolo y se guardan solos en cada cambio.
+  useEffect(() => {
+    if (!simbolo) return
+    setDibujos(cargarDibujos(simbolo))
+    setSeleccionado(null)
+  }, [simbolo])
+
+  useEffect(() => {
+    if (!simbolo) return
+    guardarDibujos(simbolo, dibujos)
+  }, [simbolo, dibujos])
+
+  const crearDibujo = useCallback((dibujo: Dibujo) => setDibujos((previos) => [...previos, dibujo]), [])
+
+  const borrarSeleccionado = useCallback(() => {
+    setDibujos((previos) => previos.filter((dibujo) => dibujo.id !== seleccionado))
+    setSeleccionado(null)
+  }, [seleccionado])
+
+  const borrarTodo = useCallback(() => {
+    if (!window.confirm('¿Borrar todos los dibujos de este gráfico?')) return
+    setDibujos([])
+    setSeleccionado(null)
+  }, [])
+
+  const deshacer = useCallback(() => setDibujos((previos) => previos.slice(0, -1)), [])
+
+  // La tecla Supr borra el dibujo elegido.
+  useEffect(() => {
+    const alTeclear = (evento: KeyboardEvent) => {
+      if (!seleccionado) return
+      if (evento.key !== 'Delete' && evento.key !== 'Backspace') return
+      evento.preventDefault()
+      borrarSeleccionado()
+    }
+    window.addEventListener('keydown', alTeclear)
+    return () => window.removeEventListener('keydown', alTeclear)
+  }, [seleccionado, borrarSeleccionado])
 
   useEffect(() => {
     localStorage.setItem(CLAVE_TEMA, tema)
@@ -167,6 +213,18 @@ export default function App() {
         </div>
       </header>
 
+      <BarraDibujos
+        herramienta={herramienta}
+        onHerramienta={setHerramienta}
+        color={color}
+        onColor={setColor}
+        cuantos={dibujos.length}
+        haySeleccion={Boolean(seleccionado)}
+        onBorrarSeleccion={borrarSeleccionado}
+        onBorrarTodo={borrarTodo}
+        onDeshacer={deshacer}
+      />
+
       <main className="lienzo">
         {cargando && <p className="aviso">Cargando velas…</p>}
         {!cargando && error && !velas.length && <p className="aviso is-error">{error}</p>}
@@ -177,6 +235,12 @@ export default function App() {
             tema={tema}
             temporalidad={temporalidad}
             encuadre={`${simbolo}-${temporalidad}`}
+            dibujos={dibujos}
+            herramienta={herramienta}
+            color={color}
+            seleccionado={seleccionado}
+            onCrear={crearDibujo}
+            onSeleccionar={setSeleccionado}
           />
         )}
       </main>
