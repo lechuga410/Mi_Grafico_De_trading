@@ -1,0 +1,208 @@
+:root {
+  font-family: Inter, 'Segoe UI', sans-serif;
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #070b11;
+  color: #c9d4e3;
+  overflow: hidden;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+}
+
+/* ── Barra superior ─────────────────────────────────────── */
+
+.barra {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 12px 20px;
+  background: #0b1017;
+  border-bottom: 1px solid #1a2330;
+}
+
+.barra-marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 250px;
+}
+
+.barra-marca strong {
+  font-size: 1.06rem;
+  letter-spacing: 0.02em;
+  color: #eaf1f9;
+}
+
+.barra-mercado {
+  color: #6f7f95;
+  font-size: 0.76rem;
+}
+
+.punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5b6b80;
+}
+
+.punto[data-vivo='true'] {
+  background: #26a69a;
+  box-shadow: 0 0 0 4px rgba(38, 166, 154, 0.18);
+  animation: latir 2.4s ease-in-out infinite;
+}
+
+@keyframes latir {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(38, 166, 154, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(38, 166, 154, 0.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .punto[data-vivo='true'] {
+    animation: none;
+  }
+}
+
+.barra-precio {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.precio {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.cambio {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.barra-spread {
+  color: #6f7f95;
+  font-size: 0.76rem;
+}
+
+.is-sube {
+  color: #26a69a;
+}
+
+.is-baja {
+  color: #ef5350;
+}
+
+.barra-temporalidades {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.tf {
+  min-width: 38px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #93a3ba;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tf:hover {
+  background: #131b26;
+  color: #d8e3f0;
+}
+
+.tf.is-activa {
+  background: #1b2635;
+  border-color: #2c3b4f;
+  color: #ffffff;
+}
+
+.tf.is-vivo {
+  margin-left: 10px;
+  background: rgba(38, 166, 154, 0.14);
+  border-color: rgba(38, 166, 154, 0.4);
+  color: #7fd9cd;
+}
+
+/* ── Lienzo del gráfico ─────────────────────────────────── */
+
+.lienzo {
+  position: relative;
+  min-height: 0;
+  background: #0b1017;
+}
+
+.grafico {
+  width: 100%;
+  height: 100%;
+}
+
+.aviso {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0 40px;
+  color: #7d8ca1;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.aviso.is-error {
+  color: #f0a6a0;
+}
+
+.aviso code {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #16202c;
+  font-size: 0.84rem;
+}
+
+/* ── Pie ────────────────────────────────────────────────── */
+
+.pie {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 8px 20px;
+  background: #0b1017;
+  border-top: 1px solid #1a2330;
+  color: #66768c;
+  font-size: 0.74rem;
+}
+
+.pie a {
+  color: #8fa6c2;
+}

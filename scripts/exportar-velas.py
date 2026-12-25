@@ -1,0 +1,150 @@
+"""Exporta velas reales de XAUUSD desde MetaTrader 5 a public/data/.
+
+Solo lectura: lee el terminal y escribe archivos locales. No manda órdenes.
+
+    python scripts/exportar-velas.py
+    python scripts/exportar-velas.py --simbolo XAUUSD --1m 20000
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+SALIDA = RAIZ / "public" / "data"
+
+# temporalidad -> (constante de MT5, velas por defecto)
+TIEMPOS = {
+    "1m": ("TIMEFRAME_M1", 20000),
+    "5m": ("TIMEFRAME_M5", 20000),
+    "15m": ("TIMEFRAME_M15", 20000),
+    "1h": ("TIMEFRAME_H1", 20000),
+    "2h": ("TIMEFRAME_H2", 10000),
+    "4h": ("TIMEFRAME_H4", 10000),
+    "D": ("TIMEFRAME_D1", 5000),
+    "S": ("TIMEFRAME_W1", 1000),
+    "M": ("TIMEFRAME_MN1", 300),
+}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Exporta velas de MetaTrader 5 a JSON.")
+    parser.add_argument("--simbolo", default="XAUUSD")
+    parser.add_argument("--salida", default=str(SALIDA))
+    parser.add_argument("--bucle", type=int, default=0, help="segundos entre lecturas en vivo (0 = una sola pasada)")
+    args = parser.parse_args()
+
+    try:
+        import MetaTrader5 as mt5
+    except ImportError:
+        sys.exit("Falta el paquete: python -m pip install MetaTrader5")
+
+    if not mt5.initialize():
+        sys.exit(f"No se pudo hablar con MetaTrader 5: {mt5.last_error()}. ¿Está el terminal abierto?")
+
+    try:
+        info = mt5.symbol_info(args.simbolo)
+        # Cada broker nombra el oro a su manera (XM usa GOLD#, otros XAUUSDm, GOLD, ...).
+        if info is None:
+            candidatos = [
+                simbolo.name
+                for simbolo in (mt5.symbols_get() or [])
+                if simbolo.name.upper().startswith(("XAUUSD", "GOLD"))
+            ]
+            if not candidatos:
+                sys.exit(f"No encontré el símbolo {args.simbolo} ni un equivalente de oro en este terminal.")
+            args.simbolo = next((nombre for nombre in candidatos if nombre in ("GOLD#", "XAUUSD", "GOLD")), candidatos[0])
+            info = mt5.symbol_info(args.simbolo)
+            print(f"aviso: {args.simbolo} (el oro de este broker)")
+        if info is None:
+            sys.exit(f"El símbolo {args.simbolo} no existe en este terminal.")
+        if not info.visible:
+            mt5.symbol_select(args.simbolo, True)
+
+        destino = Path(args.salida)
+        destino.mkdir(parents=True, exist_ok=True)
+        # El símbolo puede traer caracteres que rompen una URL (# en GOLD#): se usa un nombre limpio
+        # y se deja declarado en resumen.json para que la página no tenga que adivinarlo.
+        slug = re.sub(r"[^A-Za-z0-9]+", "_", args.simbolo).strip("_") or "simbolo"
+        resumen = {}
+        for tf, (constante, cuantas) in TIEMPOS.items():
+            velas = mt5.copy_rates_from_pos(args.simbolo, getattr(mt5, constante), 0, cuantas)
+            if velas is None or len(velas) == 0:
+                print(f"{tf}: sin datos")
+                continue
+            serie = [
+                {
+                    "time": int(v["time"]),
+                    "open": float(v["open"]),
+                    "high": float(v["high"]),
+                    "low": float(v["low"]),
+                    "close": float(v["close"]),
+                    "volume": int(v["tick_volume"]),
+                }
+                for v in velas
+            ]
+            archivo = destino / f"{slug}_{tf}.json"
+            archivo.write_text(json.dumps(serie), encoding="utf-8")
+            resumen[tf] = len(serie)
+            print(f"{tf}: {len(serie)} velas -> {archivo.name} ({archivo.stat().st_size / 1024:.0f} KB)")
+
+        (destino / "resumen.json").write_text(
+            json.dumps(
+                {
+                    "symbol": args.simbolo,
+                    "slug": slug,
+                    "broker": mt5.account_info().company,
+                    "generado": dt.datetime.now().isoformat(timespec="seconds"),
+                    "velas": resumen,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+        if args.bucle <= 0:
+            print("histórico listo ✓")
+            return 0
+
+        # Modo en vivo: deja en vivo.json la última vela de cada temporalidad (la que se forma).
+        print(f"histórico listo ✓ · en vivo cada {args.bucle} s (Ctrl+C para parar)")
+        punto = mt5.symbol_info(args.simbolo).point or 1
+        while True:
+            ultimas = {}
+            for tf, (constante, _) in TIEMPOS.items():
+                velas = mt5.copy_rates_from_pos(args.simbolo, getattr(mt5, constante), 0, 2)
+                if velas is None or len(velas) == 0:
+                    continue
+                v = velas[-1]
+                ultimas[tf] = {
+                    "time": int(v["time"]),
+                    "open": float(v["open"]),
+                    "high": float(v["high"]),
+                    "low": float(v["low"]),
+                    "close": float(v["close"]),
+                    "volume": int(v["tick_volume"]),
+                }
+            tick = mt5.symbol_info_tick(args.simbolo)
+            latido = {
+                "generado": dt.datetime.now().isoformat(timespec="seconds"),
+                "symbol": args.simbolo,
+                "ultimas": ultimas,
+                "bid": float(tick.bid) if tick else None,
+                "ask": float(tick.ask) if tick else None,
+                "spread": int(round((tick.ask - tick.bid) / punto)) if tick else None,
+            }
+            (destino / "vivo.json").write_text(json.dumps(latido), encoding="utf-8")
+            time.sleep(args.bucle)
+    finally:
+        mt5.shutdown()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
