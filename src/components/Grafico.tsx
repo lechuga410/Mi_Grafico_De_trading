@@ -138,9 +138,10 @@ export function Grafico({ velas, viva, tema, temporalidad, encuadre }: GraficoPr
         timeVisible: true,
         secondsVisible: false,
         rightOffset: 8,
-        barSpacing: 7,
-        // Que se pueda alejar de verdad: MT5 deja ver miles de velas de golpe.
-        minBarSpacing: 0.01,
+        barSpacing: 6,
+        // Se puede alejar bastante, pero no hasta el punto de dibujar 90.000 velas de golpe:
+        // eso es lo que lo volvía lento. Con esto caben ~10.000 a la vista y sigue fluido.
+        minBarSpacing: 0.15,
         // Arrastrar y escalar, como en TradingView.
         fixLeftEdge: false,
         fixRightEdge: false,
@@ -188,6 +189,18 @@ export function Grafico({ velas, viva, tema, temporalidad, encuadre }: GraficoPr
     serieVelas.current = velas$
     serieVolumen.current = volumen$
 
+    // Sonda solo para desarrollo: permite leer y ajustar el gráfico desde la consola.
+    if (import.meta.env.DEV) {
+      const sonda = window as unknown as {
+        __grafico?: IChartApi
+        __velas?: ISeriesApi<'Candlestick'>
+        __volumen?: ISeriesApi<'Histogram'>
+      }
+      sonda.__grafico = creado
+      sonda.__velas = velas$
+      sonda.__volumen = volumen$
+    }
+
     return () => {
       creado.remove()
       chart.current = null
@@ -215,10 +228,11 @@ export function Grafico({ velas, viva, tema, temporalidad, encuadre }: GraficoPr
       })),
     )
     ultimaPintada.current = velas.length ? velas[velas.length - 1].time : null
-    // Al cambiar de temporalidad o símbolo, la escala vuelve a automática y se encuadra TODO.
+    // Al cambiar de temporalidad o símbolo: vista legible pegada al presente (no todo de golpe,
+    // que era lo que lo ponía lento) y escala de precios automática otra vez.
     escalaManual.current = false
     grafico.priceScale('right').applyOptions({ autoScale: true })
-    grafico.timeScale().fitContent()
+    grafico.timeScale().scrollToRealTime()
   }, [encuadre, velas, temporalidad])
 
   // 3) La vela en vivo: update() NO mueve la vista. El gráfico se queda donde lo dejaste.

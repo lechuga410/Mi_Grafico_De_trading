@@ -19,17 +19,18 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 SALIDA = RAIZ / "public" / "data"
 
-# temporalidad -> (constante de MT5, velas por defecto)
+# temporalidad -> constante de MT5. Se piden 90.000 velas: es el MÁXIMO que entrega el terminal
+# (con 100.000 devuelve "sin datos"), así que son "todas las que da MT5" para cada temporalidad.
 TIEMPOS = {
-    "1m": ("TIMEFRAME_M1", 20000),
-    "5m": ("TIMEFRAME_M5", 20000),
-    "15m": ("TIMEFRAME_M15", 20000),
-    "1h": ("TIMEFRAME_H1", 20000),
-    "2h": ("TIMEFRAME_H2", 10000),
-    "4h": ("TIMEFRAME_H4", 10000),
-    "D": ("TIMEFRAME_D1", 5000),
-    "S": ("TIMEFRAME_W1", 1000),
-    "M": ("TIMEFRAME_MN1", 300),
+    "1m": ("TIMEFRAME_M1", 90000),
+    "5m": ("TIMEFRAME_M5", 90000),
+    "15m": ("TIMEFRAME_M15", 90000),
+    "1h": ("TIMEFRAME_H1", 90000),
+    "2h": ("TIMEFRAME_H2", 90000),
+    "4h": ("TIMEFRAME_H4", 90000),
+    "D": ("TIMEFRAME_D1", 90000),
+    "S": ("TIMEFRAME_W1", 90000),
+    "M": ("TIMEFRAME_MN1", 90000),
 }
 
 
