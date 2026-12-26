@@ -226,7 +226,8 @@ export function Grafico({
         lockVisibleTimeRangeOnResize: true,
       },
       handleScroll: {
-        mouseWheel: true,
+        // La rueda la manejo yo, animada: la de la librería salta de golpe y se siente tosca.
+        mouseWheel: false,
         pressedMouseMove: true,
         horzTouchDrag: true,
         vertTouchDrag: true,
@@ -234,7 +235,7 @@ export function Grafico({
       handleScale: {
         axisPressedMouseMove: { time: true, price: true },
         axisDoubleClickReset: { time: true, price: true },
-        mouseWheel: true,
+        mouseWheel: false,
         pinch: true,
       },
       kineticScroll: { mouse: true, touch: true },
@@ -604,6 +605,65 @@ export function Grafico({
       window.removeEventListener('keydown', alTeclear)
     }
   }, [refrescarDibujos])
+
+  // 9) Zoom con la rueda, animado y anclado en el cursor (como TradingView).
+  //    La librería cambia el ancho de vela de golpe: eso es lo que se siente tosco. Aquí se
+  //    interpola el ancho en ~170 ms con frenada suave, y el punto de debajo del cursor se queda
+  //    quieto, que es lo que hace que el gesto se sienta natural.
+  useEffect(() => {
+    const nodo = contenedor.current
+    const grafico = chart.current
+    if (!nodo || !grafico) return
+
+    let animacion = 0
+    const ANCHO_MINIMO = 0.15
+    const ANCHO_MAXIMO = 80
+    const DURACION = 170
+
+    const alRodar = (evento: WheelEvent) => {
+      const escala = grafico.timeScale()
+      const caja = nodo.getBoundingClientRect()
+      const ancho = grafico.timeScale().width()
+      if (!ancho) return
+      // El ratón de verdad manda deltaY en LÍNEAS (3), no en píxeles (100): si no se convierte,
+      // el paso queda en un 2 % y parece que la rueda no hace nada.
+      const bruto =
+        evento.deltaMode === 1 ? evento.deltaY * 16 : evento.deltaMode === 2 ? evento.deltaY * 400 : evento.deltaY
+      // Y aunque el cursor esté sobre la escala de precios (a la derecha), la rueda tiene que hacer algo.
+      const x = Math.max(0, Math.min(ancho, evento.clientX - caja.left))
+      evento.preventDefault()
+
+      const actual = escala.options().barSpacing ?? 6
+      // deltaY positivo = alejar (comprobado a mano); se limita para que un gesto brusco no salte.
+      const paso = Math.max(-0.4, Math.min(0.4, bruto / 500))
+      const objetivo = Math.min(ANCHO_MAXIMO, Math.max(ANCHO_MINIMO, actual * (1 - paso)))
+      if (Math.abs(objetivo - actual) < 0.001) return
+
+      // El punto de tiempo que hay debajo del cursor: hay que dejarlo donde está.
+      const ancla = escala.coordinateToLogical(x)
+      if (ancla === null) return
+
+      cancelAnimationFrame(animacion)
+      const arranque = performance.now()
+      const desde = actual
+
+      const paso2 = (ahora: number) => {
+        const t = Math.min(1, (ahora - arranque) / DURACION)
+        const suave = 1 - Math.pow(1 - t, 3)
+        const barra = desde + (objetivo - desde) * suave
+        const izquierda = (ancla as number) - x / barra
+        escala.setVisibleLogicalRange({ from: izquierda, to: izquierda + ancho / barra })
+        if (t < 1) animacion = requestAnimationFrame(paso2)
+      }
+      animacion = requestAnimationFrame(paso2)
+    }
+
+    nodo.addEventListener('wheel', alRodar, { passive: false })
+    return () => {
+      cancelAnimationFrame(animacion)
+      nodo.removeEventListener('wheel', alRodar)
+    }
+  }, [])
 
   return <div className="grafico" ref={contenedor} />
 }
