@@ -175,15 +175,17 @@ class Pintor implements IPrimitivePaneRenderer {
         break
       }
       case 'fibonacci': {
-        // Retroceso: una línea horizontal en cada nivel, del primer punto al segundo, con su %.
-        // Las etiquetas van hacia el medio del tramo, como en la referencia del usuario.
+        // Retroceso: una línea horizontal en cada nivel, pero SOLO entre los dos puntos que se
+        // marcan (no de lado a lado), con su etiqueta en medio. Como el TradingView original.
         const [primero, segundo] = dibujo.puntos
-        const xEtiqueta = Math.min(Math.max((a.x + b.x) / 2, 46), ancho - 46)
+        const desdeX = Math.min(a.x, b.x)
+        const hastaX = Math.max(a.x, b.x)
+        const xEtiqueta = Math.min(Math.max((desdeX + hastaX) / 2, 46), ancho - 46)
         for (const nivel of NIVELES_FIB) {
           const precio = primero.precio + (segundo.precio - primero.precio) * nivel
           const punto = this.aPunto({ tiempo: primero.tiempo, precio })
           if (!punto) continue
-          linea(ctx, { x: 0, y: punto.y }, { x: ancho, y: punto.y })
+          linea(ctx, { x: desdeX, y: punto.y }, { x: hastaX, y: punto.y })
           ctx.textAlign = 'center'
           ctx.fillText(`${(nivel * 100).toFixed(2)}%`, xEtiqueta, punto.y - 8)
         }

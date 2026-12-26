@@ -510,17 +510,22 @@ export function Grafico({
             distancia = distanciaASegmento(punto, a, b)
             break
           case 'fibonacci': {
-            // Cerca de cualquiera de las líneas del retroceso.
+            // Cerca de alguna de las líneas del retroceso, y dentro del tramo que ocupan.
             const [primero, segundo] = dibujo.puntos
-            distancia = Math.min(
-              ...NIVELES_FIB.map((nivel) => {
-                const lineaNivel = primitiva.aPunto({
-                  tiempo: primero.tiempo,
-                  precio: primero.precio + (segundo.precio - primero.precio) * nivel,
-                })
-                return lineaNivel ? Math.abs(punto.y - lineaNivel.y) : Number.POSITIVE_INFINITY
-              }),
-            )
+            const desdeX = Math.min(a.x, b.x)
+            const hastaX = Math.max(a.x, b.x)
+            const dentroDelTramo = punto.x >= desdeX - 12 && punto.x <= hastaX + 12
+            distancia = dentroDelTramo
+              ? Math.min(
+                  ...NIVELES_FIB.map((nivel) => {
+                    const lineaNivel = primitiva.aPunto({
+                      tiempo: primero.tiempo,
+                      precio: primero.precio + (segundo.precio - primero.precio) * nivel,
+                    })
+                    return lineaNivel ? Math.abs(punto.y - lineaNivel.y) : Number.POSITIVE_INFINITY
+                  }),
+                )
+              : Number.POSITIVE_INFINITY
             break
           }
           case 'rectangulo':
