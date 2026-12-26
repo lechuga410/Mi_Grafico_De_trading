@@ -217,9 +217,11 @@ export function Grafico({
         secondsVisible: false,
         rightOffset: 8,
         barSpacing: 6,
-        // Se puede alejar bastante, pero no hasta el punto de dibujar 90.000 velas de golpe:
-        // eso es lo que lo volvía lento. Con esto caben ~10.000 a la vista y sigue fluido.
-        minBarSpacing: 0.15,
+        // El tope es ~5.000 velas dibujadas, igual que TradingView (su plan básico lo dice en
+        // pantalla: "Tiene un límite de 5.000 barras"). Dibujar el doble es el doble de trabajo y
+        // es lo que se sentía lento. Se ve menos de golpe, pero el histórico completo sigue ahí:
+        // se llega arrastrando (90.000 velas = 3 años y medio, más que sus 5.000).
+        minBarSpacing: 0.3,
         // Arrastrar y escalar, como en TradingView.
         fixLeftEdge: false,
         fixRightEdge: false,
