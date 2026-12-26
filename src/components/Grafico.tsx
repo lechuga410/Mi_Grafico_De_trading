@@ -619,11 +619,14 @@ export function Grafico({
     const ANCHO_MINIMO = 0.15
     const ANCHO_MAXIMO = 80
     const DURACION = 170
+    /** A dónde va el zoom acumulando muescas; si el gesto para, se reinicia. */
+    let objetivoAcumulado = 0
+    let ultimoGesto = 0
 
     const alRodar = (evento: WheelEvent) => {
       const escala = grafico.timeScale()
       const caja = nodo.getBoundingClientRect()
-      const ancho = grafico.timeScale().width()
+      const ancho = escala.width()
       if (!ancho) return
       // El ratón de verdad manda deltaY en LÍNEAS (3), no en píxeles (100): si no se convierte,
       // el paso queda en un 2 % y parece que la rueda no hace nada.
@@ -634,10 +637,22 @@ export function Grafico({
       evento.preventDefault()
 
       const actual = escala.options().barSpacing ?? 6
+      // El gráfico reserva `rightOffset` velas a la derecha y el rango visible las incluye, así que
+      // el ancho del rango NO es ancho/barSpacing. Se mide ese desfase para no quedar corto:
+      // si no, cada muesca pedía un zoom y el gráfico ponía otro, y la vista vibraba.
+      const rangoActual = escala.getVisibleLogicalRange()
+      const desfase = rangoActual ? rangoActual.to - rangoActual.from - ancho / actual : 0
+
       // deltaY positivo = alejar (comprobado a mano); se limita para que un gesto brusco no salte.
       const paso = Math.max(-0.4, Math.min(0.4, bruto / 500))
-      const objetivo = Math.min(ANCHO_MAXIMO, Math.max(ANCHO_MINIMO, actual * (1 - paso)))
-      if (Math.abs(objetivo - actual) < 0.001) return
+      // En una ráfaga de rueda cada evento partía del valor a medias y solo contaba el último:
+      // 12 muescas daban un paso. Se acumula sobre el objetivo anterior mientras el gesto siga.
+      const ahora = performance.now()
+      const base = objetivoAcumulado && ahora - ultimoGesto < 300 ? objetivoAcumulado : actual
+      ultimoGesto = ahora
+      const objetivo = Math.min(ANCHO_MAXIMO, Math.max(ANCHO_MINIMO, base * (1 - paso)))
+      objetivoAcumulado = objetivo
+      if (Math.abs(objetivo - actual) < 0.0005) return
 
       // El punto de tiempo que hay debajo del cursor: hay que dejarlo donde está.
       const ancla = escala.coordinateToLogical(x)
@@ -647,12 +662,12 @@ export function Grafico({
       const arranque = performance.now()
       const desde = actual
 
-      const paso2 = (ahora: number) => {
-        const t = Math.min(1, (ahora - arranque) / DURACION)
+      const paso2 = (ahoraFrame: number) => {
+        const t = Math.min(1, (ahoraFrame - arranque) / DURACION)
         const suave = 1 - Math.pow(1 - t, 3)
         const barra = desde + (objetivo - desde) * suave
         const izquierda = (ancla as number) - x / barra
-        escala.setVisibleLogicalRange({ from: izquierda, to: izquierda + ancho / barra })
+        escala.setVisibleLogicalRange({ from: izquierda, to: izquierda + ancho / barra + desfase })
         if (t < 1) animacion = requestAnimationFrame(paso2)
       }
       animacion = requestAnimationFrame(paso2)
