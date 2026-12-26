@@ -52,8 +52,6 @@ export function BarraDibujos({
 }: BarraDibujosProps) {
   return (
     <div className="dibujos">
-      <span className="dibujos-titulo">Dibujar</span>
-
       {ORDEN.map((cual) => (
         <button
           key={cual}
@@ -98,11 +96,6 @@ export function BarraDibujos({
       <button type="button" className="dibujo-accion" disabled={!cuantos} onClick={onBorrarTodo} title="Borrar todos">
         Borrar todo
       </button>
-
-      <span className="dibujos-cuenta">
-        {cuantos ? `${cuantos} dibujo${cuantos === 1 ? '' : 's'}` : 'sin dibujos'}
-        {herramienta !== 'ninguna' && ' · Esc para salir'}
-      </span>
     </div>
   )
 }

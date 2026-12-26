@@ -55,6 +55,12 @@ export default function App() {
 
   const crearDibujo = useCallback((dibujo: Dibujo) => setDibujos((previos) => [...previos, dibujo]), [])
 
+  /** Al estirar por los tiradores: se reemplaza la figura por la misma con los extremos nuevos. */
+  const editarDibujo = useCallback(
+    (cambiado: Dibujo) => setDibujos((previos) => previos.map((dibujo) => (dibujo.id === cambiado.id ? cambiado : dibujo))),
+    [],
+  )
+
   const borrarSeleccionado = useCallback(() => {
     setDibujos((previos) => previos.filter((dibujo) => dibujo.id !== seleccionado))
     setSeleccionado(null)
@@ -241,6 +247,8 @@ export default function App() {
             seleccionado={seleccionado}
             onCrear={crearDibujo}
             onSeleccionar={setSeleccionado}
+            onSalirModo={() => setHerramienta('ninguna')}
+            onEditar={editarDibujo}
           />
         )}
       </main>

@@ -38,7 +38,7 @@ export interface Dibujo {
 /** Herramientas que se completan con un solo clic. */
 export const UNA_PUNTA: Herramienta[] = ['horizontal', 'vertical', 'texto']
 
-export const COLORES = ['#f5c542', '#26a69a', '#ef5350', '#4c8dff', '#c77dff', '#f5f5f5'] as const
+export const COLORES = ['#ffffff', '#000000'] as const
 
 export const ETIQUETAS: Record<Herramienta, string> = {
   ninguna: 'Seleccionar',

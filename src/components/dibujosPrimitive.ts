@@ -84,13 +84,14 @@ class Pintor implements IPrimitivePaneRenderer {
         this.pintaDibujo(ctx, dibujo, a, b, mediaSize.width)
 
         if (dibujo.id === this.seleccionado) {
+          // Tiradores cuadrados, como los de TradingView: se agarran para estirar la figura.
           ctx.save()
           ctx.strokeStyle = '#ffffff'
-          ctx.setLineDash([3, 3])
-          for (const punto of [a, b].filter(Boolean)) {
-            ctx.beginPath()
-            ctx.arc(punto.x, punto.y, R + 3, 0, Math.PI * 2)
-            ctx.stroke()
+          ctx.fillStyle = dibujo.color
+          ctx.lineWidth = 1.5
+          for (const tirador of manejadores(dibujo, [a, b], this.ancho, this.alto)) {
+            ctx.fillRect(tirador.x - LADO / 2, tirador.y - LADO / 2, LADO, LADO)
+            ctx.strokeRect(tirador.x - LADO / 2, tirador.y - LADO / 2, LADO, LADO)
           }
           ctx.restore()
         }
@@ -248,6 +249,17 @@ class Pintor implements IPrimitivePaneRenderer {
   }
 }
 
+/** Dónde va cada tirador del dibujo (los cuadritos que se agarran para estirarlo). */
+export function manejadores(dibujo: Dibujo, puntos: Punto[], ancho: number, alto: number): Punto[] {
+  if (dibujo.tipo === 'horizontal') return [{ x: ancho / 2, y: puntos[0].y }]
+  if (dibujo.tipo === 'vertical') return [{ x: puntos[0].x, y: alto / 2 }]
+  if (dibujo.puntos.length === 1) return [puntos[0]]
+  return [puntos[0], puntos[1]]
+}
+
+/** Cuadritos de agarre, para saber cuál se está agarrando. */
+const LADO = 7
+
 class Vista implements IPrimitivePaneView {
   private readonly pintor: Pintor
 
@@ -330,6 +342,11 @@ export class DibujosPrimitive implements ISeriesPrimitive<Time> {
 
   private pintor(): Pintor {
     return new Pintor(this.dibujos, this.seleccionado, this.medicion, (ancla) => this.aPunto(ancla), this.ancho, this.alto)
+  }
+
+  /** Tamaño del área de dibujo, para colocar los tiradores de las líneas horizontales y verticales. */
+  medidas(): { ancho: number; alto: number } {
+    return { ancho: this.ancho, alto: this.alto }
   }
 
   setDatos(dibujos: Dibujo[], seleccionado: string | null, tiempos: number[], indices: number[]): void {

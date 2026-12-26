@@ -22,7 +22,7 @@ import {
 } from 'lightweight-charts'
 import { segundosDe, type Temporalidad, type Vela } from '../lib/velas'
 import { UNA_PUNTA, nuevoId, type Ancla, type Dibujo, type Herramienta } from '../lib/dibujos'
-import { DibujosPrimitive, segundosPorVela, type Punto } from './dibujosPrimitive'
+import { DibujosPrimitive, manejadores, segundosPorVela, type Punto } from './dibujosPrimitive'
 
 export type Tema = 'oscuro' | 'claro'
 
@@ -41,6 +41,10 @@ interface GraficoProps {
   seleccionado: string | null
   onCrear: (dibujo: Dibujo) => void
   onSeleccionar: (id: string | null) => void
+  /** El clic derecho avisa aquí para dejar el modo de dibujo. */
+  onSalirModo?: () => void
+  /** Se llama al estirar un dibujo por sus tiradores, con la figura ya actualizada. */
+  onEditar?: (dibujo: Dibujo) => void
 }
 
 const PALETAS = {
@@ -127,6 +131,8 @@ export function Grafico({
   seleccionado,
   onCrear,
   onSeleccionar,
+  onSalirModo,
+  onEditar,
 }: GraficoProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -154,6 +160,13 @@ export function Grafico({
   const colorRef = useRef(color)
   const onCrearRef = useRef(onCrear)
   const onSeleccionarRef = useRef(onSeleccionar)
+  const onSalirModoRef = useRef(onSalirModo)
+  const onEditarRef = useRef(onEditar)
+  /** Qué tirador del dibujo elegido se está estirando. */
+  const estirando = useRef<{ id: string; indice: number } | null>(null)
+
+  onSalirModoRef.current = onSalirModo
+  onEditarRef.current = onEditar
 
   dibujosRef.current = dibujos
   seleccionadoRef.current = seleccionado
@@ -427,7 +440,8 @@ export function Grafico({
     const dibujando = herramienta !== 'ninguna'
     grafico.applyOptions({
       handleScroll: { pressedMouseMove: !dibujando, horzTouchDrag: !dibujando, vertTouchDrag: !dibujando },
-      crosshair: { mode: dibujando ? CrosshairMode.Hidden : CrosshairMode.Normal },
+      // El cruce se deja ver: ayuda a apuntar con el clic suelto.
+      crosshair: { mode: CrosshairMode.Normal },
     })
   }, [herramienta])
 
@@ -506,12 +520,46 @@ export function Grafico({
       return mejor ? mejor.id : null
     }
 
+    /** Busca un tirador cerca del punto en CUALQUIER dibujo: no hace falta seleccionarlo antes. */
+    const tiradorCerca = (punto: Punto): { id: string; indice: number } | null => {
+      const primitiva = primitivaDibujos.current
+      if (!primitiva) return null
+      const { ancho, alto } = primitiva.medidas()
+      // El elegido va primero, para que sus tiradores ganen si hay solape.
+      const orden = [...dibujosRef.current].sort((a, b) => {
+        if (a.id === seleccionadoRef.current) return -1
+        if (b.id === seleccionadoRef.current) return 1
+        return 0
+      })
+      for (const dibujo of orden) {
+        const enPantalla = dibujo.puntos.map((ancla) => primitiva.aPunto(ancla))
+        if (enPantalla.some((candidato) => candidato === null)) continue
+        const tiradores = manejadores(dibujo, enPantalla as Punto[], ancho, alto)
+        const indice = tiradores.findIndex((tirador) => Math.hypot(tirador.x - punto.x, tirador.y - punto.y) <= 10)
+        if (indice >= 0) return { id: dibujo.id, indice }
+      }
+      return null
+    }
+
     const alPresionar = (evento: MouseEvent) => {
       if (evento.button !== 0) return
       const herramienta = herramientaRef.current
 
       if (herramienta === 'ninguna') {
-        onSeleccionarRef.current(golpear(puntoDe(evento)))
+        // Con solo pasar por encima de un extremo ya se puede agarrar: no hace falta elegir antes.
+        const punto = puntoDe(evento)
+        const cerca = tiradorCerca(punto)
+        if (cerca) {
+          estirando.current = cerca
+          onSeleccionarRef.current(cerca.id)
+          // Se corta el clic aquí: así la librería no se entera y el gráfico NO se arrastra.
+          evento.stopPropagation()
+          evento.preventDefault()
+          return
+        }
+        // Si no es un tirador, empieza el arrastre normal del gráfico: manita cerrada.
+        nodo.style.cursor = 'grabbing'
+        onSeleccionarRef.current(golpear(punto))
         return
       }
 
@@ -542,22 +590,80 @@ export function Grafico({
         return
       }
 
-      primerAncla.current = ancla
-      borrador.current = {
-        id: 'borrador',
-        tipo: herramienta as Dibujo['tipo'],
-        puntos: [ancla, ancla],
-        color: colorRef.current,
+      // Figuras de dos puntos: el primer clic fija el inicio y el segundo la cierra. Entre los dos,
+      // la figura sigue al mouse sin tener que apretar nada, como en TradingView.
+      if (!primerAncla.current) {
+        primerAncla.current = ancla
+        borrador.current = {
+          id: 'borrador',
+          tipo: herramienta as Dibujo['tipo'],
+          puntos: [ancla, ancla],
+          color: colorRef.current,
+        }
+        refrescarDibujos()
+        return
       }
+
+      const inicio = primerAncla.current
+      primerAncla.current = null
+      borrador.current = null
+      onCrearRef.current({
+        id: nuevoId(),
+        tipo: herramienta as Dibujo['tipo'],
+        puntos: [inicio, ancla],
+        color: colorRef.current,
+      })
       refrescarDibujos()
     }
 
     const alMover = (evento: MouseEvent) => {
+      // Al pasar por encima de un extremo: se muestran sus tiradores y la mano cambia a "agarrar".
+      // Si se está apretando (arrastrando el gráfico) NO se toca el cursor: la manita se mantiene
+      // hasta que se suelta, que es lo que se espera.
+      if (!estirando.current && !(evento.buttons & 1)) {
+        const cerca = tiradorCerca(puntoDe(evento))
+        nodo.style.cursor = cerca ? 'grab' : ''
+        if (cerca) {
+          primitivaDibujos.current?.setDatos(
+            dibujosRef.current,
+            cerca.id,
+            tiempos.current,
+            indicesSerie.current,
+          )
+        } else if (!seleccionadoRef.current) {
+          primitivaDibujos.current?.setDatos(dibujosRef.current, null, tiempos.current, indicesSerie.current)
+        }
+      }
+
+      // Estirando un tirador: se mueve solo ese extremo y se guarda al soltar.
+      const enCurso = estirando.current
+      if (enCurso) {
+        const primitiva = primitivaDibujos.current
+        const punto = puntoDe(evento)
+        const ancla = primitiva?.aAncla(punto.x, punto.y)
+        const dibujo = dibujosRef.current.find((candidato) => candidato.id === enCurso.id)
+        if (ancla && dibujo) {
+          let puntos: Ancla[]
+          if (dibujo.tipo === 'horizontal') {
+            puntos = [{ tiempo: dibujo.puntos[0].tiempo, precio: ancla.precio }]
+          } else if (dibujo.tipo === 'vertical') {
+            puntos = [{ tiempo: ancla.tiempo, precio: dibujo.puntos[0].precio }]
+          } else {
+            puntos = [...dibujo.puntos]
+            puntos[enCurso.indice] = ancla
+          }
+          onEditarRef.current?.({ ...dibujo, puntos })
+        }
+        return
+      }
+
       if (!primerAncla.current) return
       const ancla = anclaDe(evento)
       if (!ancla) return
 
+      // La regla de medir se arrastra (como en TradingView); las figuras siguen al mouse solas.
       if (herramientaRef.current === 'medir') {
+        if (!(evento.buttons & 1)) return
         primitivaDibujos.current?.setMedicion({
           desde: primerAncla.current,
           hasta: ancla,
@@ -573,18 +679,12 @@ export function Grafico({
     }
 
     const alSoltar = () => {
-      if (herramientaRef.current === 'medir') {
-        primerAncla.current = null
-        primitivaDibujos.current?.setMedicion(null)
-        return
-      }
-      const enCurso = borrador.current
-      if (primerAncla.current && enCurso) {
-        borrador.current = null
-        primerAncla.current = null
-        onCrearRef.current({ ...enCurso, id: nuevoId() })
-        refrescarDibujos()
-      }
+      estirando.current = null
+      nodo.style.cursor = ''
+      // Solo la regla de medir termina al soltar; las figuras se cierran con el segundo clic.
+      if (herramientaRef.current !== 'medir') return
+      primerAncla.current = null
+      primitivaDibujos.current?.setMedicion(null)
     }
 
     const alTeclear = (evento: KeyboardEvent) => {
@@ -595,15 +695,28 @@ export function Grafico({
       refrescarDibujos()
     }
 
-    nodo.addEventListener('mousedown', alPresionar)
+    /** Clic derecho: cancela lo que se esté trazando, y si no hay nada, deja el modo de dibujo. */
+    const alMenu = (evento: MouseEvent) => {
+      evento.preventDefault()
+      const trazando = Boolean(primerAncla.current || borrador.current)
+      primerAncla.current = null
+      borrador.current = null
+      primitivaDibujos.current?.setMedicion(null)
+      refrescarDibujos()
+      if (!trazando) onSalirModoRef.current?.()
+    }
+
+    nodo.addEventListener('mousedown', alPresionar, true)
     window.addEventListener('mousemove', alMover)
     window.addEventListener('mouseup', alSoltar)
     window.addEventListener('keydown', alTeclear)
+    nodo.addEventListener('contextmenu', alMenu)
     return () => {
-      nodo.removeEventListener('mousedown', alPresionar)
+      nodo.removeEventListener('mousedown', alPresionar, true)
       window.removeEventListener('mousemove', alMover)
       window.removeEventListener('mouseup', alSoltar)
       window.removeEventListener('keydown', alTeclear)
+      nodo.removeEventListener('contextmenu', alMenu)
     }
   }, [refrescarDibujos])
 

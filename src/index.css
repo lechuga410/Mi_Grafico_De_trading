@@ -309,11 +309,8 @@ body {
 .grafico {
   width: 100%;
   height: 100%;
-  cursor: grab;
-}
-
-.grafico:active {
-  cursor: grabbing;
+  /* Cruz, como el cursor original de TradingView. Sobre un tirador se cambia a "mover". */
+  cursor: crosshair;
 }
 
 .aviso {
