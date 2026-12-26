@@ -23,9 +23,9 @@ pnpm-debug.log*
 *.sln
 *.sw?
 
-# Las velas exportadas de MetaTrader NO se suben al repo:
-# se regeneran en tu PC con scripts/exportar-velas.py
-public/data/
+# Las velas exportadas de MetaTrader SÍ van al repo: Vercel las necesita para pintar el
+# gráfico. Se regeneran en tu PC con scripts/exportar-velas.py. Solo se ignoran los temporales.
+public/data/*.tmp
 
 # Estado local del script
 .trading-state.json
