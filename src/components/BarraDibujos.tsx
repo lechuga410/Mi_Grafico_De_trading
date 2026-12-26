@@ -1,12 +1,10 @@
 // La barra de dibujo: elegir herramienta, color y borrar.
 
-import { COLORES, ETIQUETAS, type Herramienta } from '../lib/dibujos'
+import { ETIQUETAS, type Herramienta } from '../lib/dibujos'
 
 interface BarraDibujosProps {
   herramienta: Herramienta
   onHerramienta: (herramienta: Herramienta) => void
-  color: string
-  onColor: (color: string) => void
   cuantos: number
   haySeleccion: boolean
   onBorrarSeleccion: () => void
@@ -42,8 +40,6 @@ const ORDEN: Herramienta[] = [
 export function BarraDibujos({
   herramienta,
   onHerramienta,
-  color,
-  onColor,
   cuantos,
   haySeleccion,
   onBorrarSeleccion,
@@ -63,20 +59,6 @@ export function BarraDibujos({
         >
           <span className="dibujo-simbolo">{SIMBOLOS[cual]}</span>
         </button>
-      ))}
-
-      <span className="dibujos-separador" />
-
-      {COLORES.map((tono) => (
-        <button
-          key={tono}
-          type="button"
-          title={`Color ${tono}`}
-          aria-label={`Color ${tono}`}
-          className={tono === color ? 'tono is-activo' : 'tono'}
-          style={{ background: tono }}
-          onClick={() => onColor(tono)}
-        />
       ))}
 
       <span className="dibujos-separador" />

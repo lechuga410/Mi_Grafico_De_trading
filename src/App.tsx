@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Grafico, type Tema } from './components/Grafico'
 import { BarraDibujos } from './components/BarraDibujos'
-import { COLORES, cargarDibujos, guardarDibujos, type Dibujo, type Herramienta } from './lib/dibujos'
+import { cargarDibujos, guardarDibujos, type Dibujo, type Herramienta } from './lib/dibujos'
 import {
   TEMPORALIDADES,
   cargarResumen,
@@ -38,7 +38,6 @@ export default function App() {
   // ── Dibujos ─────────────────────────────────────────────
   const [dibujos, setDibujos] = useState<Dibujo[]>([])
   const [herramienta, setHerramienta] = useState<Herramienta>('ninguna')
-  const [color, setColor] = useState<string>(COLORES[0])
   const [seleccionado, setSeleccionado] = useState<string | null>(null)
 
   // Se cargan al saber el símbolo y se guardan solos en cada cambio.
@@ -194,8 +193,6 @@ export default function App() {
         <BarraDibujos
           herramienta={herramienta}
           onHerramienta={setHerramienta}
-          color={color}
-          onColor={setColor}
           cuantos={dibujos.length}
           haySeleccion={Boolean(seleccionado)}
           onBorrarSeleccion={borrarSeleccionado}
@@ -243,7 +240,6 @@ export default function App() {
             encuadre={`${simbolo}-${temporalidad}`}
             dibujos={dibujos}
             herramienta={herramienta}
-            color={color}
             seleccionado={seleccionado}
             onCrear={crearDibujo}
             onSeleccionar={setSeleccionado}

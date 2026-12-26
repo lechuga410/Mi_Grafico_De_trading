@@ -26,6 +26,11 @@ import { DibujosPrimitive, manejadores, segundosPorVela, type Punto } from './di
 
 export type Tema = 'oscuro' | 'claro'
 
+/** El color de los dibujos lo pone el tema: blancos en el gráfico negro, negros en el blanco. */
+export function colorDeDibujo(tema: Tema): string {
+  return tema === 'oscuro' ? '#ffffff' : '#000000'
+}
+
 interface GraficoProps {
   velas: Vela[]
   /** Vela que se está formando: se pega con update(), sin mover la vista. */
@@ -37,7 +42,6 @@ interface GraficoProps {
   // ── Dibujos ──────────────────────────────────────────────
   dibujos: Dibujo[]
   herramienta: Herramienta
-  color: string
   seleccionado: string | null
   onCrear: (dibujo: Dibujo) => void
   onSeleccionar: (id: string | null) => void
@@ -127,7 +131,6 @@ export function Grafico({
   encuadre,
   dibujos,
   herramienta,
-  color,
   seleccionado,
   onCrear,
   onSeleccionar,
@@ -157,7 +160,6 @@ export function Grafico({
   const dibujosRef = useRef<Dibujo[]>(dibujos)
   const seleccionadoRef = useRef<string | null>(seleccionado)
   const herramientaRef = useRef<Herramienta>(herramienta)
-  const colorRef = useRef(color)
   const onCrearRef = useRef(onCrear)
   const onSeleccionarRef = useRef(onSeleccionar)
   const onSalirModoRef = useRef(onSalirModo)
@@ -171,7 +173,6 @@ export function Grafico({
   dibujosRef.current = dibujos
   seleccionadoRef.current = seleccionado
   herramientaRef.current = herramienta
-  colorRef.current = color
   onCrearRef.current = onCrear
   onSeleccionarRef.current = onSeleccionar
 
@@ -284,6 +285,7 @@ export function Grafico({
 
     // El dibujante va dentro de la serie de velas: así se mueve solo con el zoom y el paneo.
     const primitiva = new DibujosPrimitive()
+    primitiva.setColor(colorDeDibujo(temaActual.current))
     velas$.attachPrimitive(primitiva)
     primitivaDibujos.current = primitiva
 
@@ -378,6 +380,8 @@ export function Grafico({
       priceLineColor: paleta.precio,
     })
     pintarVolumen(paleta)
+    // Los dibujos cambian con el tema: blancos en el gráfico negro, negros en el blanco.
+    primitivaDibujos.current?.setColor(colorDeDibujo(tema))
   }, [tema, pintarVolumen])
 
   // 5) Mover la escala con el mouse, como en TradingView.
@@ -584,7 +588,7 @@ export function Grafico({
           id: nuevoId(),
           tipo: herramienta as Dibujo['tipo'],
           puntos: [ancla],
-          color: colorRef.current,
+          color: colorDeDibujo(temaActual.current),
           texto,
         })
         return
@@ -598,7 +602,7 @@ export function Grafico({
           id: 'borrador',
           tipo: herramienta as Dibujo['tipo'],
           puntos: [ancla, ancla],
-          color: colorRef.current,
+          color: colorDeDibujo(temaActual.current),
         }
         refrescarDibujos()
         return
@@ -611,7 +615,7 @@ export function Grafico({
         id: nuevoId(),
         tipo: herramienta as Dibujo['tipo'],
         puntos: [inicio, ancla],
-        color: colorRef.current,
+        color: colorDeDibujo(temaActual.current),
       })
       refrescarDibujos()
     }

@@ -53,6 +53,8 @@ class Pintor implements IPrimitivePaneRenderer {
   private readonly aPunto: (ancla: Ancla) => Punto | null
   private readonly ancho: number
   private readonly alto: number
+  /** El color de TODOS los dibujos: lo pone el tema (blanco en oscuro, negro en claro). */
+  private readonly color: string
 
   constructor(
     dibujos: Dibujo[],
@@ -61,6 +63,7 @@ class Pintor implements IPrimitivePaneRenderer {
     aPunto: (ancla: Ancla) => Punto | null,
     ancho: number,
     alto: number,
+    color: string,
   ) {
     this.dibujos = dibujos
     this.seleccionado = seleccionado
@@ -68,6 +71,7 @@ class Pintor implements IPrimitivePaneRenderer {
     this.aPunto = aPunto
     this.ancho = ancho
     this.alto = alto
+    this.color = color
   }
 
   draw(target: CanvasRenderingTarget2D): void {
@@ -87,7 +91,7 @@ class Pintor implements IPrimitivePaneRenderer {
           // Tiradores cuadrados, como los de TradingView: se agarran para estirar la figura.
           ctx.save()
           ctx.strokeStyle = '#ffffff'
-          ctx.fillStyle = dibujo.color
+          ctx.fillStyle = this.color
           ctx.lineWidth = 1.5
           for (const tirador of manejadores(dibujo, [a, b], this.ancho, this.alto)) {
             ctx.fillRect(tirador.x - LADO / 2, tirador.y - LADO / 2, LADO, LADO)
@@ -104,8 +108,8 @@ class Pintor implements IPrimitivePaneRenderer {
   }
 
   private pintaDibujo(ctx: CanvasRenderingContext2D, dibujo: Dibujo, a: Punto, b: Punto, ancho: number) {
-    ctx.strokeStyle = dibujo.color
-    ctx.fillStyle = `${dibujo.color}2e`
+    ctx.strokeStyle = this.color
+    ctx.fillStyle = `${this.color}2e`
 
     switch (dibujo.tipo) {
       case 'horizontal': {
@@ -281,6 +285,8 @@ export class DibujosPrimitive implements ISeriesPrimitive<Time> {
   private seleccionado: string | null = null
   private medicion: MedicionActiva | null = null
   private tiempos: number[] = []
+  /** Color de los dibujos, puesto por el tema. */
+  private color = '#ffffff'
   /** Posición de cada vela dentro de lo pintado (los huecos de las pausas desplazan posiciones). */
   private indices: number[] = []
   private chart: IChartApi | null = null
@@ -341,12 +347,26 @@ export class DibujosPrimitive implements ISeriesPrimitive<Time> {
   }
 
   private pintor(): Pintor {
-    return new Pintor(this.dibujos, this.seleccionado, this.medicion, (ancla) => this.aPunto(ancla), this.ancho, this.alto)
+    return new Pintor(
+      this.dibujos,
+      this.seleccionado,
+      this.medicion,
+      (ancla) => this.aPunto(ancla),
+      this.ancho,
+      this.alto,
+      this.color,
+    )
   }
 
   /** Tamaño del área de dibujo, para colocar los tiradores de las líneas horizontales y verticales. */
   medidas(): { ancho: number; alto: number } {
     return { ancho: this.ancho, alto: this.alto }
+  }
+
+  /** El tema manda el color: blancos sobre fondo oscuro, negros sobre claro. */
+  setColor(color: string): void {
+    this.color = color
+    this.pedirRedibujado?.()
   }
 
   setDatos(dibujos: Dibujo[], seleccionado: string | null, tiempos: number[], indices: number[]): void {
