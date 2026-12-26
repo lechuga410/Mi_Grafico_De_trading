@@ -45,6 +45,17 @@ export const UNA_PUNTA: Herramienta[] = ['horizontal', 'vertical', 'texto']
  */
 export const NIVELES_FIB = [0, 0.63, 0.75, 0.85, 1] as const
 
+/**
+ * El precio de un nivel del retroceso. El 0 % va SIEMPRE arriba (el precio más alto) y el
+ * 100 % abajo, porque el Fibonacci se usa para medir retrocesos: da igual en qué orden se
+ * cliquen los dos puntos.
+ */
+export function precioDeNivelFibonacci(puntos: Ancla[], nivel: number): number {
+  const alto = Math.max(puntos[0].precio, puntos[1].precio)
+  const bajo = Math.min(puntos[0].precio, puntos[1].precio)
+  return alto + (bajo - alto) * nivel
+}
+
 export const COLORES = ['#ffffff', '#000000'] as const
 
 export const ETIQUETAS: Record<Herramienta, string> = {

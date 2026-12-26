@@ -15,7 +15,15 @@ import type {
   SeriesAttachedParameter,
   Time,
 } from 'lightweight-charts'
-import { indiceDeTiempo, medirEntre, NIVELES_FIB, textoDuracion, type Ancla, type Dibujo } from '../lib/dibujos'
+import {
+  indiceDeTiempo,
+  medirEntre,
+  NIVELES_FIB,
+  precioDeNivelFibonacci,
+  textoDuracion,
+  type Ancla,
+  type Dibujo,
+} from '../lib/dibujos'
 
 export interface Punto {
   x: number
@@ -177,12 +185,12 @@ class Pintor implements IPrimitivePaneRenderer {
       case 'fibonacci': {
         // Retroceso: una línea horizontal en cada nivel, pero SOLO entre los dos puntos que se
         // marcan (no de lado a lado), con su etiqueta en medio. Como el TradingView original.
-        const [primero, segundo] = dibujo.puntos
+        const [primero] = dibujo.puntos
         const desdeX = Math.min(a.x, b.x)
         const hastaX = Math.max(a.x, b.x)
         const xEtiqueta = Math.min(Math.max((desdeX + hastaX) / 2, 46), ancho - 46)
         for (const nivel of NIVELES_FIB) {
-          const precio = primero.precio + (segundo.precio - primero.precio) * nivel
+          const precio = precioDeNivelFibonacci(dibujo.puntos, nivel)
           const punto = this.aPunto({ tiempo: primero.tiempo, precio })
           if (!punto) continue
           linea(ctx, { x: desdeX, y: punto.y }, { x: hastaX, y: punto.y })

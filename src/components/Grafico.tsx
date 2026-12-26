@@ -22,7 +22,7 @@ import {
   type WhitespaceData,
 } from 'lightweight-charts'
 import { segundosDe, type Temporalidad, type Vela } from '../lib/velas'
-import { UNA_PUNTA, NIVELES_FIB, nuevoId, type Ancla, type Dibujo, type Herramienta } from '../lib/dibujos'
+import { UNA_PUNTA, NIVELES_FIB, nuevoId, precioDeNivelFibonacci, type Ancla, type Dibujo, type Herramienta } from '../lib/dibujos'
 import { DibujosPrimitive, manejadores, segundosPorVela, type Punto } from './dibujosPrimitive'
 
 export type Tema = 'oscuro' | 'claro'
@@ -511,7 +511,7 @@ export function Grafico({
             break
           case 'fibonacci': {
             // Cerca de alguna de las líneas del retroceso, y dentro del tramo que ocupan.
-            const [primero, segundo] = dibujo.puntos
+            // El precio de cada nivel sale de la misma función que usa el dibujo.
             const desdeX = Math.min(a.x, b.x)
             const hastaX = Math.max(a.x, b.x)
             const dentroDelTramo = punto.x >= desdeX - 12 && punto.x <= hastaX + 12
@@ -519,8 +519,8 @@ export function Grafico({
               ? Math.min(
                   ...NIVELES_FIB.map((nivel) => {
                     const lineaNivel = primitiva.aPunto({
-                      tiempo: primero.tiempo,
-                      precio: primero.precio + (segundo.precio - primero.precio) * nivel,
+                      tiempo: dibujo.puntos[0].tiempo,
+                      precio: precioDeNivelFibonacci(dibujo.puntos, nivel),
                     })
                     return lineaNivel ? Math.abs(punto.y - lineaNivel.y) : Number.POSITIVE_INFINITY
                   }),
