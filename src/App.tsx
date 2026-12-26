@@ -185,6 +185,18 @@ export default function App() {
           )}
         </div>
 
+        <BarraDibujos
+          herramienta={herramienta}
+          onHerramienta={setHerramienta}
+          color={color}
+          onColor={setColor}
+          cuantos={dibujos.length}
+          haySeleccion={Boolean(seleccionado)}
+          onBorrarSeleccion={borrarSeleccionado}
+          onBorrarTodo={borrarTodo}
+          onDeshacer={deshacer}
+        />
+
         <div className="barra-temporalidades">
           {TEMPORALIDADES.map((tf) => (
             <button
@@ -212,18 +224,6 @@ export default function App() {
           </button>
         </div>
       </header>
-
-      <BarraDibujos
-        herramienta={herramienta}
-        onHerramienta={setHerramienta}
-        color={color}
-        onColor={setColor}
-        cuantos={dibujos.length}
-        haySeleccion={Boolean(seleccionado)}
-        onBorrarSeleccion={borrarSeleccionado}
-        onBorrarTodo={borrarTodo}
-        onDeshacer={deshacer}
-      />
 
       <main className="lienzo">
         {cargando && <p className="aviso">Cargando velas…</p>}

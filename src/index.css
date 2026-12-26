@@ -62,41 +62,40 @@ body {
 
 .app {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100vh;
   background: var(--fondo);
   color: var(--texto);
 }
 
-/* ── Barra de dibujo ────────────────────────────────────── */
+/* ── Barra de dibujo (vive dentro de la barra de arriba) ── */
 
 .dibujos {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 20px;
-  background: var(--barra);
-  border-bottom: 1px solid var(--borde);
-  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 6px;
+  border-left: 1px solid var(--borde);
+  border-right: 1px solid var(--borde);
 }
 
 .dibujos-titulo {
   margin-right: 6px;
   color: var(--tenue);
-  font-size: 0.74rem;
+  font-size: 0.66rem;
   font-weight: 700;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .dibujo {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--boton-texto);
   font: inherit;
@@ -104,7 +103,7 @@ body {
 }
 
 .dibujo-simbolo {
-  font-size: 1rem;
+  font-size: 0.95rem;
   line-height: 1;
 }
 
@@ -121,14 +120,14 @@ body {
 
 .dibujos-separador {
   width: 1px;
-  height: 20px;
-  margin: 0 6px;
+  height: 18px;
+  margin: 0 5px;
   background: var(--borde);
 }
 
 .tono {
-  width: 20px;
-  height: 20px;
+  width: 17px;
+  height: 17px;
   padding: 0;
   border: 2px solid transparent;
   border-radius: 50%;
@@ -141,14 +140,15 @@ body {
 }
 
 .dibujo-accion {
-  padding: 6px 10px;
+  padding: 4px 7px;
   border: 1px solid var(--borde);
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--boton-texto);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .dibujo-accion:hover:not(:disabled) {
@@ -162,9 +162,10 @@ body {
 }
 
 .dibujos-cuenta {
-  margin-left: auto;
+  margin-left: 8px;
   color: var(--tenue);
-  font-size: 0.74rem;
+  font-size: 0.7rem;
+  white-space: nowrap;
 }
 
 /* ── Barra superior ─────────────────────────────────────── */
@@ -172,17 +173,18 @@ body {
 .barra {
   display: flex;
   align-items: center;
-  gap: 26px;
-  padding: 12px 20px;
+  gap: 14px;
+  padding: 8px 16px;
   background: var(--barra);
   border-bottom: 1px solid var(--borde);
+  flex-wrap: wrap;
 }
 
 .barra-marca {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 235px;
+  min-width: 200px;
 }
 
 .barra-marca strong {
