@@ -17,6 +17,7 @@ import {
   type CandlestickData,
   type IChartApi,
   type ISeriesApi,
+  type Time,
   type UTCTimestamp,
   type WhitespaceData,
 } from 'lightweight-charts'
@@ -257,6 +258,18 @@ export function Grafico({
       localization: {
         locale: 'es-CO',
         priceFormatter: (precio: number) => precio.toFixed(2),
+        // La etiqueta que sigue al mouse en el eje de tiempo: día + hora cuando estás cerca,
+        // y solo el día cuando estás viendo muchos días (como TradingView). Hora del servidor.
+        timeFormatter: (tiempo: Time) => {
+          const segundos = typeof tiempo === 'number' ? tiempo : 0
+          const fecha = new Date(segundos * 1000)
+          const dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
+          const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+          const dos = (valor: number) => String(valor).padStart(2, '0')
+          const dia = `${dias[fecha.getUTCDay()]} ${fecha.getUTCDate()} ${meses[fecha.getUTCMonth()]}`
+          const cerca = (creado.timeScale().options().barSpacing ?? 6) > 2
+          return cerca ? `${dia}, ${dos(fecha.getUTCHours())}:${dos(fecha.getUTCMinutes())}` : dia
+        },
       },
     })
 
