@@ -22,6 +22,7 @@ const SIMBOLOS: Record<Herramienta, string> = {
   posicion: '⇕',
   flecha: '↗',
   texto: '✎',
+  fibonacci: 'F',
   medir: '⇔',
 }
 
@@ -34,6 +35,7 @@ const ORDEN: Herramienta[] = [
   'posicion',
   'flecha',
   'texto',
+  'fibonacci',
   'medir',
 ]
 

@@ -15,6 +15,7 @@ export type Herramienta =
   | 'posicion'
   | 'flecha'
   | 'texto'
+  | 'fibonacci'
   | 'medir'
 
 /** Las que se pueden guardar (medir es pasajera: no se queda en el gráfico). */
@@ -38,6 +39,12 @@ export interface Dibujo {
 /** Herramientas que se completan con un solo clic. */
 export const UNA_PUNTA: Herramienta[] = ['horizontal', 'vertical', 'texto']
 
+/**
+ * Los niveles del retroceso de Fibonacci, en tanto por uno. Son los que el usuario tenía puestos
+ * en TradingView (0 % · 63 % · 75 % · 85 % · 100 %), no la lista clásica.
+ */
+export const NIVELES_FIB = [0, 0.63, 0.75, 0.85, 1] as const
+
 export const COLORES = ['#ffffff', '#000000'] as const
 
 export const ETIQUETAS: Record<Herramienta, string> = {
@@ -49,6 +56,7 @@ export const ETIQUETAS: Record<Herramienta, string> = {
   posicion: 'Posición long / short',
   flecha: 'Flecha',
   texto: 'Nota',
+  fibonacci: 'Retroceso de Fibonacci',
   medir: 'Medir barras y tiempo',
 }
 

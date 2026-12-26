@@ -22,7 +22,7 @@ import {
   type WhitespaceData,
 } from 'lightweight-charts'
 import { segundosDe, type Temporalidad, type Vela } from '../lib/velas'
-import { UNA_PUNTA, nuevoId, type Ancla, type Dibujo, type Herramienta } from '../lib/dibujos'
+import { UNA_PUNTA, NIVELES_FIB, nuevoId, type Ancla, type Dibujo, type Herramienta } from '../lib/dibujos'
 import { DibujosPrimitive, manejadores, segundosPorVela, type Punto } from './dibujosPrimitive'
 
 export type Tema = 'oscuro' | 'claro'
@@ -509,6 +509,20 @@ export function Grafico({
           case 'flecha':
             distancia = distanciaASegmento(punto, a, b)
             break
+          case 'fibonacci': {
+            // Cerca de cualquiera de las líneas del retroceso.
+            const [primero, segundo] = dibujo.puntos
+            distancia = Math.min(
+              ...NIVELES_FIB.map((nivel) => {
+                const lineaNivel = primitiva.aPunto({
+                  tiempo: primero.tiempo,
+                  precio: primero.precio + (segundo.precio - primero.precio) * nivel,
+                })
+                return lineaNivel ? Math.abs(punto.y - lineaNivel.y) : Number.POSITIVE_INFINITY
+              }),
+            )
+            break
+          }
           case 'rectangulo':
           case 'posicion': {
             const dentro =
