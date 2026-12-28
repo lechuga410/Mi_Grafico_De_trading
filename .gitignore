@@ -32,3 +32,6 @@ public/data/*.tmp
 
 # Caché de Python
 __pycache__/
+
+# El precio en vivo se reescribe cada 2 s: no se versiona (rompe a git en mitad de escritura)
+public/data/vivo.json
