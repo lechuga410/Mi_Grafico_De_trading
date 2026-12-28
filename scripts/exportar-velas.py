@@ -21,24 +21,30 @@ RAIZ = Path(__file__).resolve().parent.parent
 SALIDA = RAIZ / "public" / "data"
 
 
-def escribir(ruta: Path, texto: str, intentos: int = 6) -> None:
-    """Escribe aguantando los bloqueos de OneDrive.
+def escribir(ruta: Path, texto: str, intentos: int = 12) -> bool:
+    """Escribe aguantando los bloqueos de OneDrive. Devuelve False si no pudo, nunca lanza.
 
-    Este proyecto vive dentro de OneDrive, que bloquea el archivo mientras lo sincroniza: el
-    primer intento puede fallar con PermissionError y antes eso mataba el bucle en vivo. Se
-    reintenta con espera creciente, y se escribe a un temporal que luego se reemplaza, para que
-    nadie lea un archivo a medio escribir.
+    Este proyecto vive dentro de OneDrive, que abre el archivo justo mientras se reemplaza, y en
+    Windows eso da PermissionError [WinError 5] en os.replace. Antes eso mataba el bucle en vivo:
+    el exportador se apagaba solo cada pocos minutos y el gráfico se quedaba congelado sin que
+    nadie se enterara. Ahora se reintenta con espera creciente y, si aun así no se puede
+    reemplazar, se escribe directo (perder la atomicidad es mejor que quedarse sin latido); el
+    que lee reintenta y descarta lo que esté a medias.
     """
     temporal = ruta.with_suffix(ruta.suffix + ".tmp")
     for intento in range(1, intentos + 1):
         try:
             temporal.write_text(texto, encoding="utf-8")
             os.replace(temporal, ruta)
-            return
+            return True
         except PermissionError:
-            if intento == intentos:
-                raise
-            time.sleep(0.25 * intento)
+            time.sleep(min(0.3 * intento, 2.0))
+    try:
+        ruta.write_text(texto, encoding="utf-8")
+        return True
+    except OSError as error:
+        print(f"aviso: no pude escribir {ruta.name} ({error}); sigo igual")
+        return False
 
 # temporalidad -> constante de MT5. Se piden 90.000 velas: es el MÁXIMO que entrega el terminal
 # (con 100.000 devuelve "sin datos"), así que son "todas las que da MT5" para cada temporalidad.
@@ -141,30 +147,37 @@ def main() -> int:
         print(f"histórico listo ✓ · en vivo cada {args.bucle} s (Ctrl+C para parar)")
         punto = mt5.symbol_info(args.simbolo).point or 1
         while True:
-            ultimas = {}
-            for tf, (constante, _) in TIEMPOS.items():
-                velas = mt5.copy_rates_from_pos(args.simbolo, getattr(mt5, constante), 0, 2)
-                if velas is None or len(velas) == 0:
-                    continue
-                v = velas[-1]
-                ultimas[tf] = {
-                    "time": int(v["time"]),
-                    "open": float(v["open"]),
-                    "high": float(v["high"]),
-                    "low": float(v["low"]),
-                    "close": float(v["close"]),
-                    "volume": int(v["tick_volume"]),
+            try:
+                ultimas = {}
+                for tf, (constante, _) in TIEMPOS.items():
+                    velas = mt5.copy_rates_from_pos(args.simbolo, getattr(mt5, constante), 0, 2)
+                    if velas is None or len(velas) == 0:
+                        continue
+                    v = velas[-1]
+                    ultimas[tf] = {
+                        "time": int(v["time"]),
+                        "open": float(v["open"]),
+                        "high": float(v["high"]),
+                        "low": float(v["low"]),
+                        "close": float(v["close"]),
+                        "volume": int(v["tick_volume"]),
+                    }
+                tick = mt5.symbol_info_tick(args.simbolo)
+                latido = {
+                    "generado": dt.datetime.now().isoformat(timespec="seconds"),
+                    "symbol": args.simbolo,
+                    "ultimas": ultimas,
+                    "bid": float(tick.bid) if tick else None,
+                    "ask": float(tick.ask) if tick else None,
+                    "spread": int(round((tick.ask - tick.bid) / punto)) if tick else None,
+                    # Hora del SERVIDOR del broker (va 8 h adelantada respecto a esta PC con XM).
+                    # La necesita el contador de cierre de vela: con la hora local saldría mal.
+                    "server_now": int(tick.time) if tick else None,
                 }
-            tick = mt5.symbol_info_tick(args.simbolo)
-            latido = {
-                "generado": dt.datetime.now().isoformat(timespec="seconds"),
-                "symbol": args.simbolo,
-                "ultimas": ultimas,
-                "bid": float(tick.bid) if tick else None,
-                "ask": float(tick.ask) if tick else None,
-                "spread": int(round((tick.ask - tick.bid) / punto)) if tick else None,
-            }
-            escribir(destino / "vivo.json", json.dumps(latido))
+                escribir(destino / "vivo.json", json.dumps(latido))
+            except Exception as error:  # noqa: BLE001
+                # Una vuelta mala (MT5 ocupado, archivo bloqueado...) no puede apagar el latido.
+                print(f"aviso: falló una lectura en vivo ({type(error).__name__}: {error}); sigo")
             time.sleep(args.bucle)
     finally:
         mt5.shutdown()

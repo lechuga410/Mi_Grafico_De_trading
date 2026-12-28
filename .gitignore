@@ -33,5 +33,8 @@ public/data/*.tmp
 # Caché de Python
 __pycache__/
 
+# Claves locales de Supabase (las públicas, pero no se versionan)
+.env.local
+
 # El precio en vivo se reescribe cada 2 s: no se versiona (rompe a git en mitad de escritura)
 public/data/vivo.json

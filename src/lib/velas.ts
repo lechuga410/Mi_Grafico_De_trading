@@ -114,6 +114,11 @@ export interface Latido {
   bid?: number
   ask?: number
   spread?: number
+  /**
+   * Hora del servidor del broker en segundos. No es la hora local: con XM va 8 h adelantada, así
+   * que el contador de cierre de vela tiene que usar esto y no Date.now().
+   */
+  server_now?: number
 }
 
 /** Nombre del símbolo tal como se muestra en pantalla. */

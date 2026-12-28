@@ -1,6 +1,6 @@
 // Gráfico de trading: velas de tu MetaTrader 5, temporalidades, tema y pausas del mercado.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Grafico, type Tema } from './components/Grafico'
 import { BarraDibujos } from './components/BarraDibujos'
 import { cargarDibujos, guardarDibujos, type Dibujo, type Herramienta } from './lib/dibujos'
@@ -15,6 +15,7 @@ import {
   limpiarSimbolo,
   nombreVisible,
   resumenPausas,
+  segundosDe,
   type Latido,
   type ResumenExport,
   type Temporalidad,
@@ -24,10 +25,22 @@ import {
 const INTERVALO_VIVO = 2000
 const CLAVE_TEMA = 'grafico-tema'
 
+/** Cuánto falta para que cierre la vela, en el formato de TradingView (12:34 o 1:02:03). */
+function textoRestante(segundos: number): string {
+  const total = Math.max(0, Math.round(segundos))
+  const horas = Math.floor(total / 3600)
+  const minutos = Math.floor((total % 3600) / 60)
+  const resto = total % 60
+  const dos = (valor: number) => String(valor).padStart(2, '0')
+  return horas > 0 ? `${horas}:${dos(minutos)}:${dos(resto)}` : `${dos(minutos)}:${dos(resto)}`
+}
+
 export default function App() {
   const [resumen, setResumen] = useState<ResumenExport | null>(null)
   const [simbolo, setSimbolo] = useState('')
   const [temporalidad, setTemporalidad] = useState<Temporalidad>('15m')
+  /** Momento local en que llegó el último latido: sirve para contar con la hora del servidor. */
+  const marcaLatido = useRef(0)
   const [velas, setVelas] = useState<Vela[]>([])
   const [viva, setViva] = useState<Vela | null>(null)
   const [latido, setLatido] = useState<Latido | null>(null)
@@ -140,6 +153,7 @@ export default function App() {
         return
       }
       setLatido(dato)
+      marcaLatido.current = Date.now()
       const ultima = dato.ultimas?.[temporalidad]
       if (ultima) setViva(ultima)
     }
@@ -163,6 +177,27 @@ export default function App() {
 
   const titulo = nombreVisible(simbolo)
   const vivoAhora = Boolean(latido?.ultimas?.[temporalidad])
+
+  // Contador de cierre de la vela que se está formando, en la escala de precios como TradingView.
+  // Se cuenta con la hora del SERVIDOR (server_now) y lo transcurrido desde que llegó el latido,
+  // para que baje segundo a segundo sin dar saltos cada 2 s.
+  const [restante, setRestante] = useState<number | null>(null)
+  useEffect(() => {
+    const calcular = () => {
+      const abrio = viva?.time
+      const delServidor = latido?.server_now
+      if (!abrio || delServidor === undefined || delServidor === null) {
+        setRestante(null)
+        return
+      }
+      const ahoraServidor = delServidor + (Date.now() - marcaLatido.current) / 1000
+      setRestante(Math.max(0, abrio + segundosDe(temporalidad) - ahoraServidor))
+    }
+    calcular()
+    const temporizador = window.setInterval(calcular, 1000)
+    return () => window.clearInterval(temporizador)
+  }, [viva, latido, temporalidad])
+
   // Pausas medidas de los propios datos: cada hueco es un cierre del mercado.
   const medidas = useMemo(() => resumenPausas(velas, temporalidad), [velas, temporalidad])
 
@@ -246,6 +281,11 @@ export default function App() {
             onSalirModo={() => setHerramienta('ninguna')}
             onEditar={editarDibujo}
           />
+        )}
+        {restante !== null && (
+          <span className="cierre" title="Tiempo que falta para que cierre la vela">
+            {textoRestante(restante)}
+          </span>
         )}
       </main>
 
